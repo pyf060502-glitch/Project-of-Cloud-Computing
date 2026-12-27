@@ -1,0 +1,9 @@
+listing_id,name,rent_yuan,deposit_months,prepay_months,broker_yuan,utilities_yuan,zhongguancun_min,wangjing_min,fare_oneway_yuan,kitchen,lift,sunlight,soundproofing,utility_type,lease_id
+H01,西槐里,2600,1,3,1000,160,35,40,3,1,0,南向,一般,商用,L01
+H02,知春庭,2950,1,1,0,80,30,32,3,1,1,东向,一般,民用,L02
+H03,青禾公寓,2900,1,1,0,80,40,35,3,1,1,南向,一般,民用,L03
+H04,玉兰巷,2750,1,1,0,80,48,58,3,1,1,东向,一般,民用,L04
+H05,梧桐院,2800,1,1,0,80,38,42,3,1,1,,,民用,L05
+H06,北辰里,2590,1,1,0,80,65,25,3,1,1,南向,一般,民用,L06
+H07,松风里,2680,1,1,0,80,28,55,3,1,1,南向,一般,民用,L07
+H08,溪岸公寓,2930,1,1,0,80,42,50,3,0,1,西向,一般,民用,L08

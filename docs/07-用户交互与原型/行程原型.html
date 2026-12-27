@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>周六看房计划 · 交互原型</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f1,#121a18);--paper:light-dark(#fff,#1c2723);--ink:light-dark(#182e27,#ecf2ed);--dim:light-dark(#52665f,#b0c3bb);--rule:light-dark(#dce5de,#3a5046);--green:light-dark(#08634d,#8bdfc2);--button:light-dark(#08634d,#8bdfc2);--inverse:light-dark(white,#082b20);--tint:light-dark(#e5f4ed,#233f36);--warn:light-dark(#8c450d,#ffca89);--sand:light-dark(#fff4e3,#47341f)}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);margin:0;font:15px/1.65 "Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1050px;margin:0 auto;padding:22px 28px 40px}
+header,.row,.bar,.actions,.head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row,.head{justify-content:space-between}
+header{padding-bottom:18px;border-bottom:1px solid var(--rule)}
+.brand{display:flex;align-items:center;gap:10px;color:var(--green);font-weight:bold;font-size:18px}
+svg{width:36px;height:36px}
+small,.note,.bar label,footer{color:var(--dim);font-size:13px}
+button,select{font:inherit;cursor:pointer;border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:9px;padding:8px 13px;min-height:44px}
+button:hover,select:hover{border-color:var(--green)}
+.primary{background:var(--button);color:var(--inverse);border-color:transparent;padding:10px 22px;font-weight:600}
+.primary:hover{filter:brightness(1.1)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,35px);letter-spacing:-.03em;line-height:1.3}h2{font-size:18px}h3{font-size:17px}
+.head{margin:25px 0 18px}.head p{margin-top:6px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(265px,1fr);gap:18px;align-items:start}
+article,aside{background:var(--paper);border:1px solid var(--rule);border-radius:18px;padding:24px}
+.tag{border-radius:20px;display:inline-block;padding:4px 11px;font-size:13px;font-weight:600;color:var(--green);background:var(--tint)}
+.alert{padding:13px 15px;border-radius:10px;margin:16px 0;background:var(--tint);color:var(--green);font-size:14px}
+.warn{color:var(--warn);background:var(--sand)}
+.line{display:grid;grid-template-columns:58px minmax(0,1fr);column-gap:15px}
+time{font-weight:600;font-size:16px}
+.info{position:relative;border-left:2px solid var(--rule);padding:0 0 21px 21px;min-width:0}
+.info:before{content:"";position:absolute;top:6px;left:-7px;width:12px;height:12px;border-radius:50%;background:var(--green);outline:4px solid var(--paper)}
+.line:last-child .info{border-color:transparent;padding-bottom:4px}
+.info p{margin-top:4px;font-size:14px}.info small{display:block;margin-top:10px}.confirmed{color:var(--green);font-weight:600}
+.ticket{margin:21px 0 0;padding-top:17px;border-top:1px dashed var(--rule)}.actions{margin-top:12px}
+aside>h2{margin-bottom:12px}dl{margin:0 0 16px}dl>div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}dt{color:var(--dim)}dd{margin:0;text-align:right;font-weight:600}
+details{padding:13px 0;border-top:1px solid var(--rule)}details:last-child{padding-bottom:0}
+summary{cursor:pointer;font-weight:600}details p{font-size:14px;margin-top:10px;color:var(--dim)}
+footer{text-align:center;margin-top:20px}
+@media(max-width:790px){.grid{grid-template-columns:1fr}main{padding:15px}.head{margin-top:19px}article,aside{padding:18px}.bar{gap:7px}.line{grid-template-columns:48px minmax(0,1fr);column-gap:12px}.info{padding-left:15px}.actions button{flex:auto}.row{gap:5px}h3{font-size:16px}time{font-size:15px}.bar label{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg aria-hidden="true" viewBox="0 0 36 36" fill="none"><path d="M5 17 18 5l13 12v13H5Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="m12 21 4 4 8-9" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>看房助手 <span class="tag">模拟预约</span></div>
+<div class="bar"><label for="scenario">演示场景</label>
+<select id="scenario"><option value="normal">标准行程</option><option value="early">提前返程</option><option value="refused">第二站拒约</option><option value="job">换工作地点</option></select>
+<button type="button" id="reset">重新开始</button></div>
+</header>
+<div id="screen" aria-live="polite"></div>
+<footer>交互原型 · 模拟时钟 2027-01-08 18:00 · 切换场景会重置演示 · 不会向外发送任何信息</footer>
+</main>
+<script>
+"use strict";
+const scenario=document.getElementById("scenario");
+const screenEl=document.getElementById("screen");
+const homes={
+ H07:{name:"松风里",time:"13:30",end:"14:00",month:2892,cash:5360,min:28,score:"75.48",check:"现场核对独立厨房与电梯状况。"},
+ H05:{name:"梧桐院",time:"14:30",end:"15:00",month:3012,cash:5600,min:38,score:"48.28",check:"采光、隔音资料缺失，现场检查窗外遮挡和噪声。"},
+ H08:{name:"溪岸公寓",time:"15:30",end:"16:00",month:3142,cash:5860,min:42,score:"31.48",check:"无独立厨房，确认共用厨房的使用规则。"}
+};
+let stage="ready";
+function reset(){stage="ready";render()}
+function line(time,content){return '<div class="line"><time>'+time+'</time><div class="info">'+content+'</div></div>'}
+function render(){
+ const mode=scenario.value, job=mode==="job", early=mode==="early", partial=stage==="partial", done=["booked","single","replaced"].includes(stage);
+ const replacement=partial||stage==="replaced", single=early||stage==="single";
+ const ids=job?["H05"]:single?["H07"]:["H07",replacement?"H08":"H05"];
+ const back=single?"14:30":replacement?"16:30":"15:35";
+ const title=partial?"第一站已约，请确认替换方案":done?"预约已确认":"确认你的周六行程";
+ const label=partial?"部分成功 · 新方案待确认":done?"全部已约":"待确认 · 尚未占位";
+ const note=partial?"梧桐院刚刚拒约。保留松风里，第二站可改看溪岸公寓，预计晚 55 分钟回来。":done?"已收到 "+ids.length+" 份模拟回执。"+(stage==="single"?"保留首站，没有提交替换预约。":stage==="replaced"?"首站回执已沿用，仅新增第二站。":"每站的回执编号见下方。"):job?"北辰里和西槐里分数较高，但周六没有可约时段。只安排梧桐院。":early?"原两站行程会晚返回 1 分钟，已调整为只看松风里。":"8 套中有 3 套合格。优先看评分最高的两套，两站之间无需额外等待。";
+ let route=line("13:00",'<b>从集合点 S 出发</b><small>'+(job?"在途 25 分钟 + 缓冲 10 分钟，提前到达后等候 55 分钟":"在途 20 分钟 + 缓冲 10 分钟")+'</small>');
+ ids.forEach((id,i)=>{
+  const h=homes[id], paid=done||(partial&&i===0);
+  const status=paid?'<p class="confirmed">已约 · 模拟回执 SIM-'+id+'-01</p>':partial?'<p class="note">拟替换 · 未提交</p>':'<p class="note">可约 · 待提交</p>';
+  const travel=id==="H07"&&!single?(replacement?"在途 30 分钟 + 缓冲 10 分钟 + 等候 50 分钟":"在途 20 分钟 + 缓冲 10 分钟"):"返回 S · 在途 "+(id==="H05"?25:20)+" 分钟 + 缓冲 10 分钟";
+  route+=line(h.time,'<div class="row"><h3>'+h.name+' · '+id+'</h3><span class="tag">看至 '+h.end+'</span></div><p>月总 ¥'+h.month+' · 签约 ¥'+h.cash+' · 通勤 '+(job?42:h.min)+' 分钟</p><p class="note">'+h.check+'</p>'+status+'<small>'+h.end+' 出发 · '+travel+'</small>');
+ });
+ route+=line(back,'<b>预计回到集合点 S</b>');
+ const controls=done?'<p class="confirmed">模拟行程单已生成，预约无需再次提交。</p>':'<p class="note">模拟时段有效至今天 18:10。仅为当前列出的'+(partial?"替换站点":"房源和时间")+'提交模拟预约。</p><div class="actions">'+(partial?'<button type="button" class="primary" id="replace">确认替换第二站</button><button type="button" id="keep">仅保留第一站</button>':'<button type="button" class="primary" id="confirm">确认并预约 '+ids.length+' 套</button>')+'</div>';
+ const fields=[["上班地点",job?"望京":"中关村"],["每月总支出","≤ 3200 元"],["签约现金",job?"≤ 15000 元":"≤ 10000 元"],["单程通勤","≤ 45 分钟"],["最晚回到 S",early?"15:34":"17:00"]];
+ const ranks=job?"北辰里 83.88 分、西槐里 53.48 分、梧桐院 44.28 分。前两套今日询时无空位。":"松风里 75.48 分、梧桐院 48.28 分、溪岸公寓 31.48 分。三套都通过了规格、费用和条款核查。";
+ screenEl.innerHTML='<div class="head"><div><h1>'+title+'</h1><p>2027 年 1 月 9 日 · 周六 · 北京时间</p></div><span class="tag'+(partial?' warn':'')+'">'+label+'</span></div><div class="grid"><article><div class="row"><h2>13:00 — '+back+'　共 '+ids.length+' 套</h2><small>行程 P1 · v'+(replacement||stage==="single"?2:1)+'</small></div><div class="alert'+(partial?' warn':'')+'">'+note+'</div>'+route+'<div class="ticket">'+controls+'</div></article><aside><h2>找房条件</h2><dl>'+fields.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join("")+'</dl><details open><summary>合格房源怎么排</summary><p>'+ranks+'</p><p>按预算余量、通勤余量、厨房与电梯偏好、资料完整度评分。水电按样例估算。</p></details><details><summary>为什么没选青禾公寓</summary><p>精算初估 3112 元。风控发现第 7 条中还有托管费 232 元和宽带费 120 元。复算为 3464 元，超预算 264 元。</p><p>依据　L03 第 7 条 · 2900 × 8% + 120</p></details><details><summary>分歧与待核实信息</summary><p>'+(job?"玉兰巷到望京需 58 分钟，超上限 13 分钟。":"玉兰巷月总 2962 元，但通勤 48 分钟。寻房建议考虑，精算指出超出 3 分钟，暂不安排。")+'</p><p>梧桐院的采光和隔音还没有记录。两项均未设为硬条件。</p></details></aside></div>';
+ if(!done&&!partial)document.getElementById("confirm").onclick=()=>{if(stage!=="ready")return;stage=mode==="refused"?"partial":"booked";render()};
+ if(partial){
+  document.getElementById("replace").onclick=()=>{stage="replaced";render()};
+  document.getElementById("keep").onclick=()=>{stage="single";render()};
+ }
+}
+scenario.onchange=reset;
+document.getElementById("reset").onclick=reset;
+render();
+</script>
+</body>
+</html>
