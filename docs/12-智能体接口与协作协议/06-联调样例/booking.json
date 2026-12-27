@@ -1,0 +1,160 @@
+[
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 1,
+    "message_id": "V1",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:00:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": null,
+    "payload": {
+      "event": "PLAN_READY",
+      "plan_id": "P1",
+      "plan_version": 1,
+      "listing_ids": ["H07","H05"],
+      "expires_at": "2027-01-08T18:10:00+08:00",
+      "evidence_refs": ["E-ROUTE-1"]
+    }
+  },
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 2,
+    "message_id": "V2",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:01:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": "V1",
+    "payload": {"event":"USER_CONFIRMED","plan_id":"P1","plan_version":1,"confirmation_id":"C1"}
+  },
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 3,
+    "message_id": "V3",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:02:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": "V2",
+    "payload": {
+      "event": "RECEIPT",
+      "plan_id": "P1",
+      "plan_version": 1,
+      "request_id": "REQ-H07",
+      "listing_id": "H07",
+      "state": "BOOKED",
+      "evidence_refs": ["E-H07-BOOKED"]
+    }
+  },
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 4,
+    "message_id": "V4",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:03:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": "V3",
+    "payload": {
+      "event": "RECEIPT",
+      "plan_id": "P1",
+      "plan_version": 1,
+      "request_id": "REQ-H05",
+      "listing_id": "H05",
+      "state": "UNKNOWN",
+      "evidence_refs": ["E-H05-UNKNOWN"]
+    }
+  },
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 5,
+    "message_id": "V5",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:04:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": "V4",
+    "payload": {
+      "event": "RECEIPT",
+      "plan_id": "P1",
+      "plan_version": 1,
+      "request_id": "REQ-H05",
+      "listing_id": "H05",
+      "state": "REJECTED",
+      "evidence_refs": ["E-H05-REJECTED"]
+    }
+  },
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 6,
+    "message_id": "V6",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:05:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": "V5",
+    "payload": {
+      "event": "PLAN_READY",
+      "plan_id": "P1",
+      "plan_version": 2,
+      "listing_ids": ["H07","H08"],
+      "expires_at": "2027-01-08T18:15:00+08:00",
+      "evidence_refs": ["E-ROUTE-2"]
+    }
+  },
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 7,
+    "message_id": "V7",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:06:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": "V6",
+    "payload": {"event":"USER_CONFIRMED","plan_id":"P1","plan_version":2,"confirmation_id":"C2"}
+  },
+  {
+    "protocol_version": "1.0",
+    "session_id": "visit-demo",
+    "seq": 8,
+    "message_id": "V8",
+    "task_id": null,
+    "constraint_version": 1,
+    "at": "2027-01-08T18:07:00+08:00",
+    "type": "EVENT",
+    "sender": "Host",
+    "recipient": "Host",
+    "reply_to": "V7",
+    "payload": {
+      "event": "RECEIPT",
+      "plan_id": "P1",
+      "plan_version": 2,
+      "request_id": "REQ-H08",
+      "listing_id": "H08",
+      "state": "BOOKED",
+      "evidence_refs": ["E-H08-BOOKED"]
+    }
+  }
+]

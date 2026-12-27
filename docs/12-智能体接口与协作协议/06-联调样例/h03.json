@@ -1,0 +1,752 @@
+{
+  "records": [
+    {
+      "evidence_id": "E-USER",
+      "listing_id": null,
+      "visible_from_seq": 1,
+      "source": "租客明确输入",
+      "value": {
+        "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+        "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+        "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+      }
+    },
+    {
+      "evidence_id": "E-H03-L",
+      "listing_id": "H03",
+      "visible_from_seq": 4,
+      "source": "Z1-ONE / DEMO / H03 / listing-v1",
+      "value": {
+        "rent_fen": 290000,
+        "utilities_fen": 8000,
+        "broker_fen": 0,
+        "deposit_months": 1,
+        "prepay_months": 1,
+        "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+        "state": "AVAILABLE",
+        "lease_id": "L03",
+        "document_ref": "D-L03",
+        "place_id": "P03"
+      }
+    },
+    {
+      "evidence_id": "E-H03-T",
+      "listing_id": "H03",
+      "visible_from_seq": 9,
+      "source": "中关村工作日汇总 / 双向同价",
+      "value": {"commute_min":40,"fare_fen":300,"symmetric":true}
+    },
+    {
+      "evidence_id": "E-COST-0",
+      "listing_id": "H03",
+      "visible_from_seq": 9,
+      "source": "calculate_cost / 基础账单",
+      "value": {"fee_refs":[],"monthly_fen":311200,"upfront_fen":580000}
+    },
+    {
+      "evidence_id": "E-H03-LEASE-7",
+      "listing_id": "H03",
+      "visible_from_seq": 14,
+      "source": "D-L03 / demo-v1 / 第7条",
+      "value": {"quote":"每月另付当月租金的8%作为托管服务费，另须支付宽带费每月120元。首月两费于签约时一并缴纳。"}
+    },
+    {
+      "evidence_id": "E-RULES",
+      "listing_id": "H03",
+      "visible_from_seq": 14,
+      "source": "check_rules / demo-v1",
+      "value": {"checked_full_lease":true,"rule_ids":["R04"],"blocking":false}
+    },
+    {
+      "evidence_id": "E-COST-1",
+      "listing_id": "H03",
+      "visible_from_seq": 20,
+      "source": "calculate_cost / 核实后账单",
+      "value": {"fee_refs":["F-H03-MGMT","F-H03-NET"],"monthly_fen":346400,"upfront_fen":615200}
+    }
+  ],
+  "messages": [
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 1,
+      "message_id": "M1",
+      "task_id": "T1",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:01+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Coordinator",
+      "reply_to": null,
+      "payload": {
+        "goal": "仅评估指定的 H03 能否入选。工作在中关村，月总最多3200元，签约最多1万元，单程不超过45分钟。",
+        "constraints": {
+          "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+          "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+          "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+        },
+        "evidence_refs": ["E-USER"],
+        "budget_left": {"dispatches":24,"tool_calls":60,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {
+          "observations": ["租客指定 H03，范围内仅有这一套。"],
+          "open_issue_ids": [],
+          "eligible_ids": [],
+          "allowed_actions": ["DELEGATE","REPLAN","WAIT","STOP"],
+          "locked_request_ids": []
+        }
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 2,
+      "message_id": "M2",
+      "task_id": "T1",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:02+08:00",
+      "type": "RESULT",
+      "sender": "Coordinator",
+      "recipient": "Host",
+      "reply_to": "M1",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "先确认该房仍可租及是否满足规格。",
+        "evidence_refs": ["E-USER"],
+        "output": {
+          "action": "DELEGATE",
+          "reason": "先确认该房仍可租及是否满足规格。",
+          "assignments": [
+            {
+              "role": "Scout",
+              "goal": "核实指定房 H03 的在租和规格，限定单套快照。",
+              "input": {"area_ids":["Z1"],"source_ids":["DEMO"],"exclude_ids":[],"limit":1}
+            }
+          ]
+        },
+        "request": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 3,
+      "message_id": "M3",
+      "task_id": "T2",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:03+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Scout",
+      "reply_to": "M2",
+      "payload": {
+        "goal": "核实指定房 H03 的在租和规格，限定单套快照。",
+        "constraints": {"home":{"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"}},
+        "evidence_refs": ["E-USER"],
+        "budget_left": {"dispatches":24,"tool_calls":60,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {"area_ids":["Z1"],"source_ids":["DEMO"],"exclude_ids":[],"limit":1}
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 4,
+      "message_id": "M4",
+      "task_id": "T2",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:04+08:00",
+      "type": "RESULT",
+      "sender": "Scout",
+      "recipient": "Host",
+      "reply_to": "M3",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "H03 在租，规格匹配，尚未核对费用。",
+        "evidence_refs": ["E-H03-L"],
+        "output": {
+          "candidates": [
+            {
+              "listing_id": "H03",
+              "place_id": "P03",
+              "source_ids": ["DEMO"],
+              "missing_fields": [],
+              "evidence_refs": ["E-H03-L"]
+            }
+          ],
+          "excluded": [],
+          "searched_scopes": ["Z1-ONE"],
+          "exhausted": true
+        },
+        "request": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 5,
+      "message_id": "M5",
+      "task_id": "T2",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:05+08:00",
+      "type": "EVENT",
+      "sender": "Host",
+      "recipient": "Host",
+      "reply_to": "M4",
+      "payload": {
+        "event": "CLAIM_ACCEPTED",
+        "claim_id": "CL-01",
+        "listing_id": "H03",
+        "slot": "spec_eval",
+        "state": "VERIFIED",
+        "evidence_refs": ["E-H03-L"],
+        "depends_on": [],
+        "replaces": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 6,
+      "message_id": "M6",
+      "task_id": "T3",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:06+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Coordinator",
+      "reply_to": "M5",
+      "payload": {
+        "goal": "仅评估指定的 H03 能否入选。工作在中关村，月总最多3200元，签约最多1万元，单程不超过45分钟。",
+        "constraints": {
+          "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+          "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+          "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+        },
+        "evidence_refs": ["E-USER","E-H03-L"],
+        "budget_left": {"dispatches":23,"tool_calls":56,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {
+          "observations": ["规格已核实。"],
+          "open_issue_ids": [],
+          "eligible_ids": [],
+          "allowed_actions": ["DELEGATE","REPLAN","WAIT","STOP"],
+          "locked_request_ids": []
+        }
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 7,
+      "message_id": "M7",
+      "task_id": "T3",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:07+08:00",
+      "type": "RESULT",
+      "sender": "Coordinator",
+      "recipient": "Host",
+      "reply_to": "M6",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "检查基础支出与时长是否已经超限。",
+        "evidence_refs": ["E-USER","E-H03-L"],
+        "output": {
+          "action": "DELEGATE",
+          "reason": "检查基础支出与时长是否已经超限。",
+          "assignments": [
+            {
+              "role": "Analyst",
+              "goal": "先按挂牌价估算两笔支出和通勤，标明暂算。",
+              "input": {"listing_ids":["H03"],"checks":["TRIP","COST"],"fee_refs":[]}
+            }
+          ]
+        },
+        "request": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 8,
+      "message_id": "M8",
+      "task_id": "T4",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:08+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Analyst",
+      "reply_to": "M7",
+      "payload": {
+        "goal": "先按挂牌价估算两笔支出和通勤，标明暂算。",
+        "constraints": {
+          "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+          "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+          "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+        },
+        "evidence_refs": ["E-USER","E-H03-L"],
+        "budget_left": {"dispatches":23,"tool_calls":56,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {"listing_ids":["H03"],"checks":["TRIP","COST"],"fee_refs":[]}
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 9,
+      "message_id": "M9",
+      "task_id": "T4",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:09+08:00",
+      "type": "RESULT",
+      "sender": "Analyst",
+      "recipient": "Host",
+      "reply_to": "M8",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "按挂牌估算月总3112元，待复核费用。",
+        "evidence_refs": ["E-H03-L","E-H03-T","E-COST-0"],
+        "output": {
+          "assessments": [
+            {
+              "listing_id": "H03",
+              "commute_min": 40,
+              "distance_m": null,
+              "via_min": null,
+              "monthly_fen": 311200,
+              "upfront_fen": 580000,
+              "basis": "PROVISIONAL",
+              "trip_ref": "E-H03-T",
+              "cost_ref": "E-COST-0",
+              "missing_fields": ["mandatory_fees"],
+              "evidence_refs": ["E-H03-L","E-H03-T","E-COST-0"]
+            }
+          ]
+        },
+        "request": {
+          "action": "REVIEW",
+          "role": "Auditor",
+          "target_claim_id": null,
+          "listing_id": "H03",
+          "reason": "核验是否有挂牌外的强制费用。"
+        }
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 10,
+      "message_id": "M10",
+      "task_id": "T4",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:10+08:00",
+      "type": "EVENT",
+      "sender": "Host",
+      "recipient": "Host",
+      "reply_to": "M9",
+      "payload": {
+        "event": "CLAIM_ACCEPTED",
+        "claim_id": "CL-03",
+        "listing_id": "H03",
+        "slot": "cost_eval",
+        "state": "PENDING",
+        "evidence_refs": ["E-H03-L","E-H03-T","E-COST-0"],
+        "depends_on": [],
+        "replaces": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 11,
+      "message_id": "M11",
+      "task_id": "T5",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:11+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Coordinator",
+      "reply_to": "M10",
+      "payload": {
+        "goal": "仅评估指定的 H03 能否入选。工作在中关村，月总最多3200元，签约最多1万元，单程不超过45分钟。",
+        "constraints": {
+          "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+          "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+          "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+        },
+        "evidence_refs": ["E-H03-L","E-COST-0"],
+        "budget_left": {"dispatches":22,"tool_calls":53,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {
+          "observations": ["月总暂算3112元，距上限仅88元。"],
+          "open_issue_ids": ["I-FEE"],
+          "eligible_ids": [],
+          "allowed_actions": ["DELEGATE","REPLAN","WAIT","STOP"],
+          "locked_request_ids": []
+        }
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 12,
+      "message_id": "M12",
+      "task_id": "T5",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:12+08:00",
+      "type": "RESULT",
+      "sender": "Coordinator",
+      "recipient": "Host",
+      "reply_to": "M11",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "查挂牌关联的租约，先核实可能影响预算的费用。",
+        "evidence_refs": ["E-H03-L","E-COST-0"],
+        "output": {
+          "action": "DELEGATE",
+          "reason": "查挂牌关联的租约，先核实可能影响预算的费用。",
+          "assignments": [
+            {
+              "role": "Auditor",
+              "goal": "复查暂算账单遗漏的额外费用及阻断条款。",
+              "input": {"listing_ids":["H03"],"document_refs":["D-L03"],"reply_refs":[],"claim_refs":["CL-03"]}
+            }
+          ]
+        },
+        "request": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 13,
+      "message_id": "M13",
+      "task_id": "T6",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:13+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Auditor",
+      "reply_to": "M12",
+      "payload": {
+        "goal": "复查暂算账单遗漏的额外费用及阻断条款。",
+        "constraints": {},
+        "evidence_refs": ["E-H03-L","E-COST-0"],
+        "budget_left": {"dispatches":22,"tool_calls":53,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {"listing_ids":["H03"],"document_refs":["D-L03"],"reply_refs":[],"claim_refs":["CL-03"]}
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 14,
+      "message_id": "M14",
+      "task_id": "T6",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:14+08:00",
+      "type": "RESULT",
+      "sender": "Auditor",
+      "recipient": "Host",
+      "reply_to": "M13",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "第7条约定每月另付8%托管费和120元宽带费，签约应付首月两项。",
+        "evidence_refs": ["E-H03-LEASE-7","E-RULES"],
+        "output": {
+          "reviews": [
+            {
+              "listing_id": "H03",
+              "rule_ids": ["R04"],
+              "verdict": "CLEAR",
+              "fees": [
+                {
+                  "fee_id": "F-H03-MGMT",
+                  "kind": "MANAGEMENT",
+                  "rate_bps": 800,
+                  "amount_fen": null,
+                  "period": "MONTHLY",
+                  "due_at_signing": true,
+                  "evidence_refs": ["E-H03-LEASE-7"]
+                },
+                {
+                  "fee_id": "F-H03-NET",
+                  "kind": "INTERNET",
+                  "rate_bps": null,
+                  "amount_fen": 12000,
+                  "period": "MONTHLY",
+                  "due_at_signing": true,
+                  "evidence_refs": ["E-H03-LEASE-7"]
+                }
+              ],
+              "missing_fields": [],
+              "draft_ref": null,
+              "evidence_refs": ["E-H03-LEASE-7","E-RULES"]
+            }
+          ]
+        },
+        "request": {
+          "action": "REVISE",
+          "role": "Analyst",
+          "target_claim_id": "CL-03",
+          "listing_id": "H03",
+          "reason": "暂算未包含首月和每月两笔强制费用。"
+        }
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 15,
+      "message_id": "M15",
+      "task_id": "T6",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:15+08:00",
+      "type": "EVENT",
+      "sender": "Host",
+      "recipient": "Host",
+      "reply_to": "M14",
+      "payload": {
+        "event": "CLAIM_ACCEPTED",
+        "claim_id": "CL-04",
+        "listing_id": "H03",
+        "slot": "risk_eval",
+        "state": "VERIFIED",
+        "evidence_refs": ["E-H03-LEASE-7","E-RULES"],
+        "depends_on": [],
+        "replaces": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 16,
+      "message_id": "M16",
+      "task_id": "T6",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:16+08:00",
+      "type": "EVENT",
+      "sender": "Host",
+      "recipient": "Host",
+      "reply_to": "M15",
+      "payload": {"event":"INVALIDATED","claim_id":"CL-03","cause_id":"CL-04","reason":"原账单遗漏两项必付费用。"}
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 17,
+      "message_id": "M17",
+      "task_id": "T7",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:17+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Coordinator",
+      "reply_to": "M16",
+      "payload": {
+        "goal": "仅评估指定的 H03 能否入选。工作在中关村，月总最多3200元，签约最多1万元，单程不超过45分钟。",
+        "constraints": {
+          "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+          "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+          "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+        },
+        "evidence_refs": ["E-USER","E-H03-L","E-H03-T","E-H03-LEASE-7","E-RULES"],
+        "budget_left": {"dispatches":21,"tool_calls":51,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {
+          "observations": ["CL-03已作废，CL-04新增两项必付费用。"],
+          "open_issue_ids": ["I-REVISE"],
+          "eligible_ids": [],
+          "allowed_actions": ["DELEGATE","REPLAN","WAIT","STOP"],
+          "locked_request_ids": []
+        }
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 18,
+      "message_id": "M18",
+      "task_id": "T7",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:18+08:00",
+      "type": "RESULT",
+      "sender": "Coordinator",
+      "recipient": "Host",
+      "reply_to": "M17",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "恢复 H03 的费用任务，复用原有通勤和规格证据。",
+        "evidence_refs": ["E-USER","E-H03-L","E-H03-T","E-H03-LEASE-7","E-RULES"],
+        "output": {
+          "action": "REPLAN",
+          "reason": "恢复 H03 的费用任务，复用原有通勤和规格证据。",
+          "assignments": [
+            {
+              "role": "Analyst",
+              "goal": "只更新 H03 账单，沿用原通勤票价。",
+              "input": {"listing_ids":["H03"],"checks":["COST"],"fee_refs":["F-H03-MGMT","F-H03-NET"]}
+            }
+          ]
+        },
+        "request": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 19,
+      "message_id": "M19",
+      "task_id": "T8",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:19+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Analyst",
+      "reply_to": "M18",
+      "payload": {
+        "goal": "只更新 H03 账单，沿用原通勤票价。",
+        "constraints": {
+          "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+          "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+          "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+        },
+        "evidence_refs": ["E-USER","E-H03-L","E-H03-T","E-H03-LEASE-7","E-RULES"],
+        "budget_left": {"dispatches":21,"tool_calls":51,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {"listing_ids":["H03"],"checks":["COST"],"fee_refs":["F-H03-MGMT","F-H03-NET"]}
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 20,
+      "message_id": "M20",
+      "task_id": "T8",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:20+08:00",
+      "type": "RESULT",
+      "sender": "Analyst",
+      "recipient": "Host",
+      "reply_to": "M19",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "月总3464元，签约6152元。月总超过上限264元。",
+        "evidence_refs": ["E-H03-L","E-H03-T","E-H03-LEASE-7","E-RULES","E-COST-1"],
+        "output": {
+          "assessments": [
+            {
+              "listing_id": "H03",
+              "commute_min": 40,
+              "distance_m": null,
+              "via_min": null,
+              "monthly_fen": 346400,
+              "upfront_fen": 615200,
+              "basis": "REVIEWED",
+              "trip_ref": "E-H03-T",
+              "cost_ref": "E-COST-1",
+              "missing_fields": [],
+              "evidence_refs": ["E-H03-L","E-H03-T","E-H03-LEASE-7","E-RULES","E-COST-1"]
+            }
+          ]
+        },
+        "request": null
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 21,
+      "message_id": "M21",
+      "task_id": "T8",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:21+08:00",
+      "type": "EVENT",
+      "sender": "Host",
+      "recipient": "Host",
+      "reply_to": "M20",
+      "payload": {
+        "event": "CLAIM_ACCEPTED",
+        "claim_id": "CL-05",
+        "listing_id": "H03",
+        "slot": "cost_eval",
+        "state": "REJECTED",
+        "evidence_refs": ["E-H03-L","E-H03-T","E-H03-LEASE-7","E-RULES","E-COST-1"],
+        "depends_on": ["CL-04"],
+        "replaces": "CL-03"
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 22,
+      "message_id": "M22",
+      "task_id": "T9",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:22+08:00",
+      "type": "TASK",
+      "sender": "Host",
+      "recipient": "Coordinator",
+      "reply_to": "M21",
+      "payload": {
+        "goal": "仅评估指定的 H03 能否入选。工作在中关村，月总最多3200元，签约最多1万元，单程不超过45分钟。",
+        "constraints": {
+          "home": {"rental_type":"整租","bedrooms":1,"private_bath":true,"move_in":"2027-02-01"},
+          "work": {"destination":"中关村","commute_limit_min":45,"days_per_month":22},
+          "budget": {"monthly_fen":320000,"upfront_fen":1000000}
+        },
+        "evidence_refs": ["E-USER","E-COST-1","E-H03-LEASE-7"],
+        "budget_left": {"dispatches":20,"tool_calls":50,"deadline":"2027-01-08T18:05:00+08:00"},
+        "input": {
+          "observations": ["指定单套月总超限，没有其他获准候选。"],
+          "open_issue_ids": [],
+          "eligible_ids": [],
+          "allowed_actions": ["DELEGATE","REPLAN","WAIT","STOP"],
+          "locked_request_ids": []
+        }
+      }
+    },
+    {
+      "protocol_version": "1.0",
+      "session_id": "case-h03",
+      "seq": 23,
+      "message_id": "M23",
+      "task_id": "T9",
+      "constraint_version": 1,
+      "at": "2027-01-08T18:00:23+08:00",
+      "type": "RESULT",
+      "sender": "Coordinator",
+      "recipient": "Host",
+      "reply_to": "M22",
+      "payload": {
+        "status": "COMPLETE",
+        "summary": "所问 H03 月总超出264元，不推荐预约。该结论只适用于 H03。",
+        "evidence_refs": ["E-USER","E-COST-1","E-H03-LEASE-7"],
+        "output": {"action":"STOP","reason":"所问 H03 月总超出264元，不推荐预约。该结论只适用于 H03。","outcome":"NO_MATCH"},
+        "request": null
+      }
+    }
+  ],
+  "tool_example": [
+    {
+      "call_id": "K10",
+      "session_id": "case-h03",
+      "task_id": "T8",
+      "constraint_version": 1,
+      "role": "Analyst",
+      "name": "calculate_cost",
+      "args": {
+        "listing_id": "H03",
+        "travel_days": [{"days":22,"outbound_ref":"E-H03-T","inbound_ref":"E-H03-T"}],
+        "fee_refs": ["F-H03-MGMT","F-H03-NET"]
+      }
+    },
+    {
+      "call_id": "K10",
+      "status": "OK",
+      "data": {
+        "cost_ref": "E-COST-1",
+        "monthly_fen": 346400,
+        "upfront_fen": 615200,
+        "items_fen": {"rent":290000,"utilities_estimate":8000,"transit":13200,"management":23200,"internet":12000},
+        "missing_fields": [],
+        "applied_fee_ids": ["F-H03-MGMT","F-H03-NET"],
+        "formula_version": "v1"
+      },
+      "evidence_refs": ["E-COST-1"],
+      "error": null
+    }
+  ]
+}

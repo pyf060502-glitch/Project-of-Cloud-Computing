@@ -1,0 +1,137 @@
+[
+  {"name":"inspect_state","args":{"issue_ids":["I-COST"]},"allowed_roles":["Coordinator"]},
+  {"name":"get_evidence","args":{"refs":["E-H03-LEASE-7"]},"allowed_roles":["Coordinator"]},
+  {
+    "name": "preview_change",
+    "args": {"field":"routine.limit_scope","values":["DIRECT","WITH_STOP"],"listing_ids":["L-A","L-B"]},
+    "allowed_roles": ["Coordinator"]
+  },
+  {"name":"rank_candidates","args":{"listing_ids":["H07","H05","H08"]},"allowed_roles":["Coordinator"]},
+  {
+    "name": "availability",
+    "args": {
+      "listing_ids": ["H07","H05"],
+      "start": "2027-01-09T13:00:00+08:00",
+      "return_by": "2027-01-09T17:00:00+08:00"
+    },
+    "allowed_roles": ["Coordinator"]
+  },
+  {
+    "name": "solve_visit",
+    "args": {"slot_ids":["S3"],"locked_request_ids":["REQ-H07"]},
+    "allowed_roles": ["Coordinator"]
+  },
+  {"name":"read_booking","args":{"request_ids":["REQ-H05"]},"allowed_roles":["Coordinator"]},
+  {
+    "name": "resolve_place",
+    "args": {"text":"望京办公园区东门","city":"北京","at":"2027-01-08T22:30:00+08:00"},
+    "allowed_roles": ["Scout","Analyst"]
+  },
+  {
+    "name": "search_listings",
+    "args": {
+      "area_ids": ["Z2"],
+      "source_ids": ["A","B"],
+      "filters": {"private_bath":true},
+      "stop_ids": ["T7"],
+      "radius_m": 800,
+      "limit": 10
+    },
+    "allowed_roles": ["Scout"]
+  },
+  {
+    "name": "get_listing",
+    "args": {"listing_id":"H03","fields":["rent_fen","lease_id"]},
+    "allowed_roles": ["Scout","Analyst","Auditor"]
+  },
+  {
+    "name": "find_stops",
+    "args": {"line_id":"N8","direction":"outbound","at":"2027-01-08T22:30:00+08:00","area_ids":["Z1","Z2"]},
+    "allowed_roles": ["Scout"]
+  },
+  {"name":"deduplicate","args":{"listing_ids":["S-A","S-B","S-C","S-D"]},"allowed_roles":["Scout"]},
+  {
+    "name": "check_availability",
+    "args": {"listing_ids":["S-A","S-D"],"move_in":"2027-02-01"},
+    "allowed_roles": ["Scout"]
+  },
+  {
+    "name": "lookup_commute",
+    "args": {"listing_id":"H03","destination":"ZGC","period":"WEEKDAY-AM"},
+    "allowed_roles": ["Analyst"]
+  },
+  {
+    "name": "route",
+    "args": {
+      "origin": "OFFICE-E",
+      "destination": "LB-S",
+      "via": [{"entrance_id":"SHOP-B-N","stay_min":8}],
+      "depart_at": "2027-01-08T22:30:00+08:00",
+      "modes": ["WALK","RAIL","BUS"]
+    },
+    "allowed_roles": ["Analyst"]
+  },
+  {
+    "name": "search_poi",
+    "args": {
+      "area_or_path": {"route_ref":"RB-direct","radius_m":600},
+      "category": "生鲜蔬菜",
+      "at": "2027-01-08T22:57:00+08:00"
+    },
+    "allowed_roles": ["Analyst"]
+  },
+  {
+    "name": "check_trip",
+    "args": {
+      "legs": {"direct":["D1","D2","D3"],"via":["V1","V2","V3","V4"]},
+      "stops": [{"poi_id":"SHOP-B","arrival_leg_ref":"V3","stay_min":8}],
+      "limits": {"max_min":45,"scope":"BOTH"}
+    },
+    "allowed_roles": ["Analyst"]
+  },
+  {
+    "name": "calculate_cost",
+    "args": {
+      "listing_id": "H03",
+      "travel_days": [{"days":22,"outbound_ref":"E-H03-T","inbound_ref":"E-H03-T"}],
+      "fee_refs": ["F-H03-MGMT","F-H03-NET"]
+    },
+    "allowed_roles": ["Analyst"]
+  },
+  {
+    "name": "read_clauses",
+    "args": {"listing_id":"H03","lease_id":"L03","version":"demo-v1"},
+    "allowed_roles": ["Auditor"]
+  },
+  {"name":"lookup_reviews","args":{"listing_id":"H01","limit":5},"allowed_roles":["Auditor"]},
+  {
+    "name": "read_replies",
+    "args": {"listing_id":"H03","thread_id":"T03","after_seq":0},
+    "allowed_roles": ["Auditor"]
+  },
+  {
+    "name": "compare_terms",
+    "args": {
+      "listing_id": "H03",
+      "evidence_refs": ["E-H03-LEASE-7","E-T03-1"],
+      "topics": ["MANAGEMENT","INTERNET"],
+      "lease_months": 12
+    },
+    "allowed_roles": ["Auditor"]
+  },
+  {
+    "name": "check_rules",
+    "args": {"listing_id":"H03","evidence_refs":["E-H03-LEASE-7"],"rule_version":"demo-v1"},
+    "allowed_roles": ["Auditor"]
+  },
+  {
+    "name": "draft_inquiry",
+    "args": {
+      "listing_id": "H03",
+      "thread_id": "T03",
+      "evidence_refs": ["E-H03-LEASE-7","E-T03-1"],
+      "questions": ["签12个月时，免除的是托管费、宽带费，还是两项都免？","请提供说明适用期的补充页。"]
+    },
+    "allowed_roles": ["Auditor"]
+  }
+]
