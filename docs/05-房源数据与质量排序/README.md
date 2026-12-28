@@ -20,6 +20,26 @@
 
 **导入守门**。金额从十进制元转整数分，比例用基点，时长用整数分钟。主键重复、关系错配、负金额、时间倒置直接报错。关键字段缺失留空并挂待办，绝不填零。相同平台房源 ID 的更新追加新版本。跨来源地址相近只提示可能重复，确认同一房后才合并，保留两份证据。新数据先写快照，再发布版本，保证同次评估读到同一批数据。
 
+### 已实现的离线适配接口
+
+原有 `load_demo()` 继续返回原始房源、租约与预约三元组。业务工具用 `load_snapshot()` 一次导入，向同次评估的各个工具传递同一份快照。不要把整份快照或原始 CSV 塞进模型上下文。
+
+```python
+from rental.adapters.demo import load_snapshot
+
+snapshot = load_snapshot()
+home = snapshot.listings["H03"]
+commute = snapshot.commutes[home.listing_id, "ZGC", "WEEKDAY-AM"]
+clauses = dict(snapshot.leases[home.listing_id].clauses)
+review = snapshot.reviews.get(home.listing_id)
+print(home.rent_fen, commute.commute_min, clauses["7"])
+```
+
+- 适配器仅接受模拟模式的 `demo-v1`。版本由快照确定，来源为 `DEMO`。用预约样例的模拟时钟标记导入时间。可用 `source_row`（表头算第 1 行）和 `snapshot.raw_rows[房号]` 回查 CSV。样例没有地图入口数据，`place_id` 保持未知。
+- 中关村与望京的终点代码分别约定为 `ZGC` 和 `WJ`。工作日去程汇总按样例假设往返对称，仅用于基础估算。夜间、经停与看房站间路程不要复用该数据。
+- 房源、通勤与租约分别提供 `missing_fields`。业务工具按本次任务判断缺口是否阻断，例如缺中介费不能认定签约支出已核实，缺采光记录仅在用户要求时影响入选。空条款不能当作已排除风险。
+- 数据异常时整批导入失败，不返回部分结果。适配器只构建内存快照，版本持久化和待办派发由宿主负责。可用 `python -m unittest discover -s tests -p test_demo.py -v` 单独运行导入测试。
+
 ## 2. 入选条件与审查规则
 
 默认用户要求整租、有独卫、可在 2 月 1 日入住，月总支出不超过 3200 元、签约支出不超过 10000 元、到中关村单程不超过 45 分钟。比较包含等号。**三个评估均为 VERIFIED，且没有阻断项**才进入排序。缺少决定性证据时挂起该房，给出需补的字段。偏好缺失可以进入下一步，展示信息缺口。

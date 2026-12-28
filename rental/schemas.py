@@ -1,18 +1,83 @@
 """A/B 共用的 v1.0 边界模型。角色专用字段和工具权限复用仓库 Schema。"""
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar, Literal, Optional
 
 from jsonschema import Draft202012Validator, FormatChecker
-from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue, NonNegativeInt, model_validator
 
 PROTOCOL_DIR = (Path(__file__).resolve().parents[1] / "docs" /
                 "12-智能体接口与协作协议" / "05-通信协议")
 Record = dict[str, JsonValue]
+
+
+class SnapshotRow(BaseModel):
+    """同一次导入的只读记录。原始列与业务详情分开，避免整行传入提示词。"""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    source_id: str
+    source_version: str
+    observed_at: AwareDatetime
+    listing_id: str
+
+
+class HousingSpec(BaseModel):
+    model_config = SnapshotRow.model_config
+    rental_type: str
+    bedrooms: int
+    private_bath: bool
+    kitchen: Optional[bool]
+    lift: Optional[bool]
+    sunlight: Optional[str]
+    soundproofing: Optional[str]
+
+
+class Listing(SnapshotRow):
+    source_row: int
+    name: Optional[str]
+    place_id: Optional[str]
+    state: Literal["AVAILABLE", "UNAVAILABLE", "UNKNOWN"]
+    available_from: Optional[date]
+    lease_id: str
+    spec: HousingSpec
+    rent_fen: Optional[NonNegativeInt]
+    deposit_months: Optional[NonNegativeInt]
+    prepay_months: Optional[NonNegativeInt]
+    broker_fen: Optional[NonNegativeInt]
+    utilities_fen: Optional[NonNegativeInt]
+    utility_type: Optional[str]
+    missing_fields: tuple[str, ...]
+
+
+class Commute(SnapshotRow):
+    record_id: str
+    destination: str
+    period: str
+    direction: str
+    symmetric: bool
+    commute_min: Optional[NonNegativeInt]
+    fare_fen: Optional[NonNegativeInt]
+
+    @property
+    def missing_fields(self) -> tuple[str, ...]:
+        return tuple(k for k in ("commute_min", "fare_fen") if getattr(self, k) is None)
+
+
+class Lease(SnapshotRow):
+    lease_id: str
+    clauses: tuple[tuple[str, str], ...]
+
+    @property
+    def missing_fields(self) -> tuple[str, ...]:
+        return () if self.clauses else ("clauses",)
+
+
+class Review(SnapshotRow):
+    text: str
 
 
 class Role(str, Enum):
