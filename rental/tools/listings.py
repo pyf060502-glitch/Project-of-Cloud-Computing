@@ -69,6 +69,25 @@ def _matches(row: Listing, filters: dict) -> bool:
     return not (move and row.available_from and row.available_from > date.fromisoformat(move))
 
 
+def listing_detail(row: Listing, args: dict, now: datetime) -> dict:
+    if row.state == "UNAVAILABLE" or row.observed_at > now:
+        raise QueryError("STALE_SOURCE", "挂牌已下架或尚未生效")
+    base = {"listing_id", "source_id", "source_version", "place_id", "rent_fen",
+            "spec", "lease_id", "observed_at", "name"}
+    fields = set(args.get("fields", []))
+    if fields - base - {"deposit_months", "prepay_months", "broker_fen", "utilities_fen",
+                       "description", "landlord_type", "utility_type", "available_from", "lease_months",
+                       "missing_fields"}:
+        raise QueryError("INVALID_ARGUMENT", "不支持的房源字段")
+    data = row.model_dump(mode="json", include=base | (fields - {"missing_fields"}))
+    fields.discard("missing_fields")
+    for key in fields:
+        data.setdefault(key, None)
+    data["missing_fields"] = sorted({k for k, v in data.items() if v is None}
+                                    | {k for k, v in data["spec"].items() if v is None})
+    return data
+
+
 class ScoutTools:
     """宿主传入已授权的任务与时钟。实例只在该派发内复用。"""
 
@@ -204,21 +223,7 @@ class ScoutTools:
     def _detail(self, args: dict, now: datetime) -> tuple:
         ad = self._get(args["listing_id"])
         row = ad.listing
-        if row.state == "UNAVAILABLE" or row.observed_at > now:
-            raise QueryError("STALE_SOURCE", "挂牌已下架或尚未生效")
-        base = {"listing_id", "source_id", "source_version", "place_id", "rent_fen",
-                "spec", "lease_id", "observed_at", "name"}
-        fields = set(args.get("fields", []))
-        if fields - base - {"deposit_months", "prepay_months", "broker_fen", "utilities_fen",
-                           "description", "landlord_type", "utility_type", "available_from", "lease_months",
-                           "missing_fields"}:
-            raise QueryError("INVALID_ARGUMENT", "不支持的房源字段")
-        data = row.model_dump(mode="json", include=base | (fields - {"missing_fields"}))
-        fields.discard("missing_fields")
-        for key in fields:
-            data.setdefault(key, None)
-        data["missing_fields"] = sorted({k for k, v in data.items() if v is None}
-                                        | {k for k, v in data["spec"].items() if v is None})
+        data = listing_detail(row, args, now)
         if now >= ad.expires:
             data["missing_fields"].append("availability")
         return data, [row.listing_id], False

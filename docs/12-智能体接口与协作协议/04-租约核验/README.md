@@ -139,6 +139,26 @@ H03 月租 290000 分，押一付一，无中介费。旧判断 CL-03 估计月�
 
 后续回复由独立测试输入注入。草稿、用户批准、实际发出和收到回复分别记录。草稿不含工资、预算、工作地点和其他房源报价。回复晚到时重新检查当前条件与材料版本。若用户已改租 6 个月，按新租期重新核验，不能沿用 12 个月的免收结果。
 
+### 离线工具接入与账单交接
+
+[ClauseTools](../../../rental/tools/clauses.py) 实现本节七个工具，按 Auditor 的 TASK 隔离查询、证据和草稿。宿主注入授权快照、带时区时钟及本次可读的材料。
+
+~~~python
+from rental.agents import run_checked
+from rental.tools.clauses import ClauseTools
+
+tools = ClauseTools(task, snapshot, clock=clock)
+result = run_checked(agent, task, context, tools.handlers)
+~~~
+
+1. 合同引用采用租约编号或加前缀的 `D-租约编号`。没有指定合同引用时按房源关联。先调用 `read_clauses`，把响应的 `evidence_refs` 连同可见回复证据交给 `check_rules`，规则版本使用 `demo-v1`。全本核验要求覆盖全部已登记条款。摘读部分条款可发现明确风险，不能据此判定整份材料通过。
+2. R01 取决于用户明确拒绝隔断，宿主通过 `reject_partition=True` 传入。R02、R03、R06 按明确的产品阻断条件处理。R04 识别常见的托管、宽带、物业、清洁及中介费表述，核对月租基数、周期及签约时点。无法准确表示的已知收费保留缺口。R05 补充记录口头优惠，口头承诺不能抵扣。
+3. `Reply` 只接收宿主授权的脱敏消息，`Waiver` 只代表宿主已核实原件的结构化豁免。原件真实性、签署主体、减免范围和完整租期覆盖由宿主核实。当前实现不解析任意附件，不向外发送草稿。
+4. `check_rules` 的 `data.review` 可以放入 `AuditorOutput.reviews`。宿主从工具执行记录取得同一次核验的 `audit_ref`，核对结果、证据与当前版本后调用 `tools.fee_review(audit_ref, expires_at=deadline)`。仅当前完整 CLEAR 记录可生成 FeeReview，期限受附件有效期限制。不要从模型摘要反推费用。
+5. 新 Analyst 任务沿用原会话，将该审核的 `evidence_refs` 加入可见证据，在 `input.fee_refs` 登记审核中每条费用的 `fee_id`。将审核传给 `CostTools(..., reviews=[review])`，复用仍有效的通勤票价，仅重算 COST。宿主负责跨任务版本失效和持久化。
+
+本版依赖教学样例的中文规则，未覆盖任意合同表达。CLEAR 仅表示已读材料没有命中本版阻断规则。运行 `python -m unittest discover -s tests -p test_clauses.py -v` 可复验[原文到费用重算的离线测试](../../../tests/test_clauses.py)。
+
 ## 5. 证明价值的对照试验
 
 同一批脱敏材料分别交给人工阅读、结构化数据库加规则程序、带 Auditor 的系统。三组拥有同一份原文、历史消息、检索、费用计算器和问询机会。规则组允许用否定词、条件表、版本优先级及固定追问模板。不要给模型组预先标好的收费结论。按相同时间线逐次释放回复，记录每一步判断。
