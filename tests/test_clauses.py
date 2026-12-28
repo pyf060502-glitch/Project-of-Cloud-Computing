@@ -4,12 +4,13 @@ import json
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta
-from unittest.mock import Mock
 from uuid import uuid4
 
+from mock_model_client import MockModelClient
 from rental.adapters.demo import load_snapshot
 from rental.agents import run_checked
-from rental.schemas import Message, PROTOCOL_DIR, Result, Role, ToolCall
+from rental.agents.runtime import BusinessAgent
+from rental.schemas import Message, PROTOCOL_DIR, Role, ToolCall
 from rental.tools.clauses import ClauseTools, Reply, Waiver
 from rental.tools.cost import CostTools
 
@@ -71,20 +72,26 @@ class LeaseTests(unittest.TestCase):
 
     def test_auditor_to_analyst(self):
         self.assertEqual(self.bill()["monthly_fen"], 311200)
-        agent = Mock(role=Role.AUDITOR)
-        reports = []
 
-        def run(task, context, tools):
-            clauses = tools["read_clauses"](dict(listing_id="H03", lease_id="L03"))
-            rules = tools["check_rules"](dict(listing_id="H03", rule_version="demo-v1",
-                                              evidence_refs=clauses.evidence_refs))
-            reports.append(rules.data)
-            return Result(status="COMPLETE", summary="补入两项月费", request=None,
-                          evidence_refs=rules.evidence_refs, output={"reviews": [rules.data["review"]]})
+        def query(name, **args):
+            return json.dumps(dict(action="tools", calls=[dict(name=name, args=args)]))
 
-        agent.run.side_effect = run
-        run_checked(agent, self.task, {}, self.tools.handlers)
-        data = reports[0]
+        def inspect(request):
+            return query("check_rules", listing_id="H03", rule_version="demo-v1",
+                         evidence_refs=request.observations[0]["evidence_refs"])
+
+        def finish(request):
+            rules = request.observations[-1]
+            return json.dumps(dict(action="finish", result=dict(
+                status="COMPLETE", summary="补入两项月费", request=None,
+                evidence_refs=rules["evidence_refs"], output={"reviews": [rules["data"]["review"]]})))
+
+        client = MockModelClient(query("read_clauses", listing_id="H03", lease_id="L03"), inspect, finish)
+        agent = BusinessAgent(Role.AUDITOR, client, clock=lambda: self.now)
+        proposal = run_checked(agent, self.task, {}, self.tools.handlers)
+        self.assertEqual(proposal.status, "COMPLETE")
+        data = client.requests[-1].observations[-1]["data"]
+        self.assertEqual(proposal.output["reviews"], [data["review"]])
         self.assertEqual(data["rule_ids"], ["R04"])
         self.assertEqual(data["verdict"], "CLEAR")
         review = self.review(data)
