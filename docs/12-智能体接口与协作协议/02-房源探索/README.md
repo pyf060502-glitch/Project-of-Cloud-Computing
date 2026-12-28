@@ -39,6 +39,26 @@ Scout 负责回答 **“已经查过哪些范围，哪些值得送去复核，�
 - **详情字段**。`spec` 保存房型、独卫等字段。按需请求 `deposit_months, prepay_months, broker_fen, utilities_fen, description, landlord_type`。前四项为非负整数。已请求却无记录的值为 `null` 并列入 `missing_fields`，未请求字段不推断。以唯一房屋单元标识或经核实的房号映射确认重复。同房多来源租金冲突时保留各自版本，不能拼出一套最低报价。
 - **最小离线实现**。以一份固定日期的本地快照提供地点与入口、线路站序与运行日、渠道挂牌记录、房屋单元映射、在租历史。用 SQL 或内存过滤完成查表、分页和精确去重。调用时记录版本、查询条件、原始行和有效期。不得在工具中按演示房号写特殊分支。真实数据适配器仅接已授权来源。
 
+### 离线工具接入
+
+[ScoutTools](../../../rental/tools/listings.py) 实现本节六个工具。宿主先校验 Scout 的 TASK 信封，按任务裁剪快照，再为每次派发创建一个实例。以下代码假设宿主已提供 `message`、`agent`、`context` 和返回带时区时间的模拟时钟 `clock`。
+
+~~~python
+from rental.adapters.demo import load_snapshot
+from rental.agents import run_checked
+from rental.tools.listings import ScoutTools, demo_ads
+
+ads = demo_ads(load_snapshot())
+tools = ScoutTools(message, ads, clock=clock)
+result = run_checked(agent, message, context, tools.handlers)
+~~~
+
+- H 系列使用 `Z1`、`DEMO`，按挂牌编号排序，`query` 匹配名称或编号。模拟在租记录从采集时刻起有效一天。无地图和班次数据时返回 `SOURCE_UNAVAILABLE`。缺少 `place_id` 可做初筛，须补证后才能进入协议要求地点编号的正式候选。单套授权时只向构造器传入该套挂牌。
+- [独立夜班样例](night.json) 使用 `ScoutTools.night(message, clock=clock)`。授权范围可用 Z1、Z2 和 A、B，挂牌与站点检索数据位于 Z2，模拟时钟取 2027-01-08 22:30（UTC+8）。入口坐标、站距、报价、房屋单元映射和有效期均为合成数据。半径使用预先给定的站距，不代表实际步行路线。
+- 工具按已知硬条件与查询条件的交集初筛。月预算只约束租金下界，不能由此认定月总达标。已过期的挂牌可展示，但在租查询返回 UNKNOWN，未核实前不得放行。多来源报价保留在各自的详情中。分页大小与最终候选数分开，游标只在当前实例及原查询有效。
+- `tools.evidence` 记录成功和空查询的参数、版本、结果、来源行与有效期，按响应中的证据号读取。仅供宿主登记，不能整体提供给模型。宿主仍需控制调用预算、持久化和最终候选校验。
+- [离线测试](../../../tests/test_listings.py) 使用脚本替身演示完整回包。运行 `python -m unittest discover -s tests -p test_listings.py -v`。这项测试不评估模型的自主决策能力。
+
 ## 3. 让新证据改变检索计划
 
 同一条任务允许分批执行。宿主记录已查的渠道、范围、游标、硬条件版本、数据快照和新增实体数。每次改变策略需要指出哪一条新观察使上次方案不足。优先排查会改变候选集合的未知项。
