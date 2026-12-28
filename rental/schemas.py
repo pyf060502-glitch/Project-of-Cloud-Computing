@@ -232,3 +232,58 @@ class ToolResponse(Contract):
     def check_call(self, call: ToolCall) -> None:
         if self.call_id != call.call_id:
             raise ValueError("工具响应编号不匹配")
+
+
+class RankingClaim(BaseModel):
+    """宿主登记的当前判断。过期、已失效或未执行的判断不应传入。"""
+
+    model_config = SnapshotRow.model_config
+    state: Literal["VERIFIED", "REJECTED", "PENDING"]
+    evidence_refs: list[str]
+    reason: Optional[str] = None
+
+    @model_validator(mode="after")
+    def require_source(self):
+        if not self.evidence_refs or not all(ref.strip() for ref in self.evidence_refs):
+            raise ValueError("判断必须有可追溯依据")
+        return self
+
+
+class RankingCandidate(BaseModel):
+    """宿主组装的单套评估快照，不能由管家自行填写。"""
+
+    model_config = SnapshotRow.model_config
+    session_id: str
+    constraint_version: int
+    listing: Listing
+    spec_eval: Optional[RankingClaim] = None
+    cost_eval: Optional[RankingClaim] = None
+    risk_eval: Optional[RankingClaim] = None
+    bill: Optional[Record] = None
+    review: Optional[Record] = None
+    commutes: tuple[Commute, ...] = ()
+    trips: tuple[Record, ...] = ()
+    lease_months: Optional[int] = None
+    canonical_id: Optional[str] = None
+    expires_at: Optional[AwareDatetime] = None
+
+    @model_validator(mode="after")
+    def check_ownership(self):
+        key = self.listing.listing_id
+        for record in (self.bill, self.review):
+            if record is not None and record.get("listing_id") != key:
+                raise ValueError("不得混用不同房源的结论")
+        if self.review is not None:
+            check_payload({"reviews": [self.review]}, "AuditorOutput")
+        for trip in self.trips:
+            if trip.get("listing_id", key) != key:
+                raise ValueError("行程不属于当前房源")
+            for item in trip.get("amenities", []):
+                if (not isinstance(item, dict) or not isinstance(item.get("category"), str)
+                        or type(item.get("stay_min")) is not int or item["stay_min"] < 0
+                        or item.get("state") not in ("USABLE", "UNUSABLE", "UNKNOWN")):
+                    raise ValueError("无效的配套核验记录")
+        if any(row.listing_id != key or row.source_version != self.listing.source_version
+               for row in self.commutes):
+            raise ValueError("通勤记录与挂牌不匹配")
+        return self

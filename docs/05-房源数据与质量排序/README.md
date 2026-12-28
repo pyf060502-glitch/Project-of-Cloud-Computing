@@ -78,6 +78,31 @@ print(home.rent_fen, commute.commute_min, clauses["7"])
 
 总分比较用未舍入值，展示保留两位。平分按月总低、通勤短、房源编号升序决胜。用户若只勾选一个偏好，将 25 分分配给该项。无偏好时所有房源统一给 0 分，并将其余三项合计按 75 分等比换算为百分制。不得按收入、性别等非需求字段打分。
 
+### 排序模块接入
+
+[排序实现](../../rental/ranking.py) 接收宿主组装的 [RankingCandidate](../../rental/schemas.py)。每个房源传一条，绑定会话、用户条件版本、挂牌、有效期和三项 RankingClaim。宿主只传当前获准读取的证据，先校验身份、证据真伪与有效期。未执行的判断留空，已失效的判断不得标记为 VERIFIED。
+
+| 输入 | 接入约定 |
+| --- | --- |
+| spec_eval、listing | 规格依据及在租状态取最新核验结果。重复挂牌的 canonical_id 指向主记录。若用户要求租期，lease_months 填写已确认适用的月数 |
+| cost_eval、bill | bill 使用 calculate_cost 的 data。判断引用须包含 cost_ref 及所用的每个 record_id、trip_ref。暂算、缺项、收费引用不一致均不能入选 |
+| commutes、trips | 输入实际选中的受限行程，不混入未选路线。分时路线使用 check_trip 的 data，含 listing_id、destination 和 source_version。分段数据必须与挂牌属于同一快照，不能将 L 系列路线套给 H 系列 |
+| risk_eval、review | 使用 check_rules 的 data.review。判断引用覆盖原文依据，明确的阻断优先于未执行项。R04 本身不等于超预算 |
+
+~~~python
+from rental.ranking import RankingTools
+
+# 调度方传入 Coordinator TASK、已授权快照列表和带时区的时钟
+ranking = RankingTools(task, candidates, clock=clock)
+handlers = ranking.handlers
+~~~
+
+管家通过 `rank_candidates({"listing_ids": [...]})` 选择授权范围内的房源。返回 `items`（按名次排列）、`excluded`（明确排除）、`pending`（待核实），三组互斥。只要有待核实项就返回 PARTIAL，仍可查看已核实结果。无合格且无待核实项返回 EMPTY。超出授权范围返回 ERROR。
+
+独立运行可调用 `rank_candidates(candidates, constraints, session_id=..., constraint_version=..., now=...)`。厨房和电梯硬要求由宿主通过 `required_features` 注入，默认均非必选。软配套与其他偏好并存时通过 `preference_weights` 提供已确认的正整数相对权重，键为偏好名及设施类别。上限缺省时待核实，明确不限时剔除该评分维度。展示分项已按有效权重折算，舍入前求总分。排序不读取看房时段。
+
+可运行 `python -m unittest discover -s tests -p test_ranking.py -v`，查看[两组条件的端到端费用和排序复算](../../tests/test_ranking.py)。
+
 ## 5. 联调时对照的答案
 
 以下为手工期望，实际运行允许在确定排除后跳过不必要的工作。跳过项显示“未执行”，不可把本表数字填回业务结果。

@@ -342,7 +342,9 @@ class TransitTools:
         clarify = bool(scope == "BOTH" and via and direct_ok != via_ok and not conflicts and not unknown)
         state = ("UNUSABLE" if conflicts else "UNKNOWN" if unknown
                  else "CONDITIONAL" if clarify else "USABLE")
-        return dict(trip_ref=_ref("TRIP"), commute_min=direct_min, distance_m=direct["distance_m"],
+        home = direct["destination"] if direct["origin"] == self.work else direct["origin"]
+        return dict(trip_ref=_ref("TRIP"), listing_id=self.homes[home], destination=self.work,
+                    source_version=self.version, commute_min=direct_min, distance_m=direct["distance_m"],
                     via_min=via_min, detour_min=via_min - direct_min if via else None,
                     via_distance_m=via["distance_m"] if via else None,
                     direct_fare_fen=direct["fare_fen"], via_fare_fen=via["fare_fen"] if via else None,
