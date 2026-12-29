@@ -14,6 +14,8 @@ from rental.schemas import Commute, Constraints, HousingSpec, Lease, Listing, Re
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 DESTINATIONS = {"ZGC": "zhongguancun_min", "WJ": "wangjing_min"}
+DESTINATION_ALIASES = {"中关村": "ZGC", "望京": "WJ"}
+COMMUTE_PERIOD = "WEEKDAY-AM"
 MONEY = {"rent_fen": "rent_yuan", "broker_fen": "broker_yuan",
          "utilities_fen": "utilities_yuan"}
 COUNTS = ("deposit_months", "prepay_months")
@@ -152,7 +154,7 @@ def load_snapshot(root: Path = DOCS) -> DemoSnapshot:
             fare = _number(row["fare_oneway_yuan"], "fare_oneway_yuan", yuan=True)
             for destination, column in DESTINATIONS.items():
                 # 仅供工作日去程初筛，不能复用为夜间或分段路线。
-                period = "WEEKDAY-AM"
+                period = COMMUTE_PERIOD
                 commutes[key, destination, period] = Commute(
                     **source, destination=destination, period=period, direction="OUTBOUND",
                     symmetric=True,

@@ -114,10 +114,12 @@ def _risks(text: str, reject_partition: bool, missing: set) -> set:
             missing.add("partition")
         else:
             hits.add("R01")
-    if "转租" in text and not re.search(r"禁止转租|不得转租|不可转租|非转租", text):
-        if re.search(r"(?:未取得|未获得|未获|未经|没有|无).{0,10}书面.{0,6}(?:授权|同意)", text):
+    # 对承租人再次转租的限制，不能抵消出租人未取得授权的事实。
+    sublet = re.sub(r"(?:禁止|不得|不可|非)(?:再次)?转租", "", text)
+    if "转租" in sublet:
+        if re.search(r"(?:未取得|未获得|未获|未经|没有|无).{0,10}书面.{0,6}(?:授权|同意)", sublet):
             hits.add("R02")
-        elif not re.search(r"已(?:取得|获得|获).{0,10}书面.{0,6}(?:授权|同意)", text):
+        elif not re.search(r"已(?:取得|获得|获).{0,10}书面.{0,6}(?:授权|同意)", sublet):
             missing.add("sublet_authorization")
     for sentence in re.split(r"[。；;\n]|但(?=须|需|必须)", text):
         for part in re.split(r"[，,]", sentence):

@@ -167,6 +167,11 @@ class TransitTests(unittest.TestCase):
         args["legs"]["direct"].reverse()
         self.assertEqual(call(self.tools, "check_trip", **args).status, "ERROR")
 
+    def test_overlapping_hours_cover_full_stay(self):
+        self.net["pois"][1]["hours"] = [["07:00", "23:00"], ["22:00", "23:30"]]
+        self.rebuild()
+        self.assertEqual(self.compare().data["state"], "USABLE")
+
     def test_scope(self):
         tools = TransitTools(task(["L-B"], routine=dict(depart_at=AT, modes=MODES,
                                                        limit_scope="UNDECIDED")), self.snapshot)

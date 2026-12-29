@@ -104,6 +104,8 @@ class CostTests(unittest.TestCase):
         copy = dict(self.fees[1], fee_id="F2")
         data = self.invoke(self.tools(fees=self.fees + [copy])).data
         self.assertEqual(data["monthly_fen"], 346400)
+        self.assertEqual(set(data["applied_fee_ids"] + data["included_fee_ids"]),
+                         {f["fee_id"] for f in self.fees + [copy]})
         copy["amount_fen"] += 1
         result = self.invoke(self.tools(fees=self.fees + [copy]))
         self.assertEqual(result.error["code"], "FEE_CONFLICT")

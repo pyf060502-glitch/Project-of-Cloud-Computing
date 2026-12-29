@@ -3,15 +3,16 @@
 from datetime import datetime
 from typing import Callable
 
+from rental.adapters.demo import COMMUTE_PERIOD
 from rental.agents import Tools
 from rental.agents.model import ModelClient
 from rental.agents.runtime import BusinessAgent, _Blocked, _log, _utcnow
 from rental.schemas import Record, Result, Role, Task, check_payload
 
 
-_INSTRUCTIONS = """
+_INSTRUCTIONS = f"""
 只调查 input.listing_ids 中房源的 checks 项。两批内优先核对最可能改变结论的问题。
-常规通勤先 lookup_commute，教学汇总表工作日早高峰用 WEEKDAY-AM。按 record_id 查账，
+常规通勤先 lookup_commute，教学汇总表工作日早高峰用 {COMMUTE_PERIOD}。按 record_id 查账，
 仅 symmetric=true 可往返共用。calculate_cost 的 travel_days 按每月天数分组，不能混用路线。
 仅 COST 时使用 context.fares，不重查通勤。按 context.fee_refs_by_listing 传入该房全部收费编号，
 没有费用编号也不能自行断言已完成审查。只引用工具账单，不改金额。暂算可建议 Auditor 复核。

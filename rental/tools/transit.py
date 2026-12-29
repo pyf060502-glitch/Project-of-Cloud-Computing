@@ -9,7 +9,7 @@ from math import ceil
 from typing import Optional
 from uuid import uuid4
 
-from rental.adapters.demo import DOCS, DemoSnapshot
+from rental.adapters.demo import DESTINATION_ALIASES, DOCS, DemoSnapshot
 from rental.agents import Handlers
 from rental.schemas import Commute, Message, ToolCall, ToolResponse
 
@@ -127,7 +127,7 @@ class TransitTools:
             raise TripError("OUT_OF_SCOPE", "未授权的房源")
         if self.routine:
             raise TripError("MISSING_DATA", "指定出发时刻须核对分段路线，不能套用汇总值")
-        names = {"中关村": "ZGC", "望京": "WJ"}
+        names = DESTINATION_ALIASES
         dest = names.get(args["destination"], args["destination"])
         allowed = self.constraints.get("work", {}).get("destination")
         if allowed and names.get(allowed, allowed) != dest:
@@ -165,12 +165,20 @@ class TransitTools:
         if poi["hours"] is None:
             return "UNKNOWN"
         covered = arrival.date().isoformat() == self.day
+        windows = []
         for opening, closing in poi["hours"]:
             start, end = self._stamp(opening), self._stamp(closing)
             if end < start:
                 end += timedelta(days=1)
-            if start <= arrival < end:
-                return "OPEN" if leave <= end else "CLOSES_EARLY"
+            windows.append((start, end))
+        # 相接或重叠的区间可连续停留，真正的空档不能跨越。
+        until = arrival
+        for start, end in sorted(windows):
+            if start > until:
+                break
+            until = max(until, end)
+        if until > arrival:
+            return "OPEN" if leave <= until else "CLOSES_EARLY"
         return "CLOSED" if covered else "UNKNOWN"
 
     def _walks(self, origin: str) -> dict:

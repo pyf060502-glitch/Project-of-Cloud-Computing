@@ -43,7 +43,8 @@ class RuntimeTests(unittest.TestCase):
                                 data={"items": [{"listing_id": "H03", "phone": "secret"}]},
                                 evidence_refs=self.rows[index + 1]["payload"]["evidence_refs"])
 
-        return run_checked(agent, task, {"contact": "secret"},
+        return run_checked(agent, task, {"contact": "secret", "nested": [{"Authorization": "secret",
+                                                                         "手机号": "secret"}]},
                            {k: handle for k in ("search_listings", "get_listing", "read_booking")})
 
     def test_three_roles(self):
@@ -59,6 +60,9 @@ class RuntimeTests(unittest.TestCase):
                 self.assertNotIn("session_id", end.task)
                 self.assertEqual(end.observations[0]["evidence_refs"], result["evidence_refs"])
                 self.assertEqual(end.calls_left, start.calls_left - 1)
+                self.assertEqual(end.task["budget_left"]["tool_calls"], end.calls_left)
+                self.assertEqual(start.task["budget_left"]["tool_calls"], start.calls_left)
+                self.assertEqual(self.rows[index]["payload"]["budget_left"]["tool_calls"], start.calls_left)
                 self.assertEqual(self.events[-1]["input_tokens"], 10)
                 self.assertEqual(self.calls[-1].task_id, self.rows[index]["task_id"])
 

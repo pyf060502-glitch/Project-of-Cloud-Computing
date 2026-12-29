@@ -5,8 +5,10 @@ from fractions import Fraction
 from typing import Callable, Iterable, Mapping, Optional
 from uuid import uuid4
 
+from rental.adapters.demo import DESTINATION_ALIASES
 from rental.agents import Handlers
 from rental.schemas import Constraints, Message, RankingCandidate, ToolCall, ToolResponse
+from rental.tools.cost import base_items
 
 SCORE_VERSION = "v1"
 FEATURES = {"kitchen": 15, "lift": 10}
@@ -64,7 +66,7 @@ def _score(candidate, result, limits, preferences, facilities):
 def _travel(candidate, constraints, rejected, pending):
     work = constraints.work or {}
     dest = work.get("destination")
-    dest = {"中关村": "ZGC", "望京": "WJ"}.get(dest, dest)
+    dest = DESTINATION_ALIASES.get(dest, dest)
     scope = (constraints.routine or {}).get("limit_scope", "DIRECT")
     durations, facilities = [], {}
     if not dest:
@@ -108,6 +110,32 @@ def _travel(candidate, constraints, rejected, pending):
     if not durations:
         pending.append("缺少有效通勤时间")
     return max(durations, default=None), facilities
+
+
+def _consistent_bill(bill, row, fee_ids, days):
+    """宿主传入的账单是开放字典。缺项、金额矛盾或引用异常时只允许待核实。"""
+    assumptions = bill.get("assumptions")
+    if not isinstance(assumptions, dict) or (days is not None and assumptions.get("days_per_month") != days):
+        return False
+    charged = []
+    for field in ("applied_fee_ids", "included_fee_ids"):
+        ids = bill.get(field, [])
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            return False
+        charged.extend(ids)
+    if set(charged) != fee_ids or len(charged) != len(fee_ids):
+        return False
+    monthly, signing = base_items(row)
+    if None in monthly.values() or None in signing.values():
+        return False
+    for field, total, base in (("items_fen", "monthly_fen", monthly),
+                               ("upfront_items_fen", "upfront_fen", signing)):
+        items = bill.get(field)
+        if (not isinstance(items, dict) or any(type(v) is not int or v < 0 for v in items.values())
+                or any(items.get(k) != v for k, v in base.items())
+                or type(bill.get(total)) is not int or sum(items.values()) != bill[total]):
+            return False
+    return "transit" in bill["items_fen"]
 
 
 def _evaluate(candidate, constraints, required):
@@ -161,15 +189,14 @@ def _evaluate(candidate, constraints, required):
             <= set(candidate.risk_eval.evidence_refs)):
         pending.append("租约判断与原文证据不匹配")
     fee_ids = {f["fee_id"] for f in review.get("fees", [])}
-    charged = set(bill.get("applied_fee_ids", [])) | set(bill.get("included_fee_ids", []))
     cost_refs = set(candidate.cost_eval.evidence_refs) if candidate.cost_eval else set()
-    current = (bill.get("basis") == "REVIEWED" and bill.get("cost_ref") in cost_refs
-               and not bill.get("missing_fields") and charged == fee_ids
-               and all(c.record_id in cost_refs for c in candidate.commutes)
-               and all(t.get("trip_ref") in cost_refs for t in candidate.trips))
     days = (constraints.work or {}).get("days_per_month")
-    if days is not None and bill.get("assumptions", {}).get("days_per_month") != days:
-        current = False
+    current = (bill.get("basis") == "REVIEWED" and isinstance(bill.get("cost_ref"), str)
+               and bill["cost_ref"] in cost_refs and bill.get("missing_fields") == []
+               and _consistent_bill(bill, row, fee_ids, days)
+               and all(c.record_id in cost_refs for c in candidate.commutes)
+               and all(isinstance(t.get("trip_ref"), str) and t["trip_ref"] in cost_refs
+                       for t in candidate.trips))
     if not current:
         pending.append("账单未审完、资料缺失或需按当前费用重算")
     else:

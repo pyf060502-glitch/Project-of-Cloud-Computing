@@ -134,6 +134,17 @@ class RankingTests(unittest.TestCase):
                 self.assertFalse(result["items"])
         self.assertTrue(rank([row], dict(BASE, work=dict(BASE["work"], destination="望京")))["pending"])
 
+    def test_inconsistent_bill_is_not_ranked(self):
+        bill = self.best.bill
+        for change in (dict(monthly_fen=1), dict(upfront_fen=-1),
+                       dict(items_fen={}), dict(upfront_items_fen={"deposit": bill["upfront_fen"]}),
+                       dict(assumptions=None), dict(applied_fee_ids=None)):
+            with self.subTest(change=change):
+                row = self.best.model_copy(update={"bill": dict(bill, **change)})
+                result = rank([row])
+                self.assertFalse(result["items"])
+                self.assertTrue(result["pending"])
+
     def test_alias_and_down_listing(self):
         aliases = self.best.model_copy(update={"canonical_id": "main"})
         inactive = self.best.model_copy(update={"listing": self.best.listing.model_copy(
@@ -146,11 +157,14 @@ class RankingTests(unittest.TestCase):
     def test_ties_and_unrounded_scores(self):
         def clone(key, cost):
             row = self.best
+            # 保留一分钱的分差，同时使挂牌、分项和合计一致。
+            utilities = row.listing.utilities_fen + cost - row.bill["monthly_fen"]
+            items = dict(row.bill["items_fen"], utilities_estimate=utilities)
             return RankingCandidate(
-                listing=row.listing.model_copy(update={"listing_id": key}), session_id=SESSION,
+                listing=row.listing.model_copy(update={"listing_id": key, "utilities_fen": utilities}), session_id=SESSION,
                 constraint_version=1, spec_eval=row.spec_eval, cost_eval=row.cost_eval,
                 risk_eval=row.risk_eval, review=dict(row.review, listing_id=key),
-                bill=dict(row.bill, listing_id=key, monthly_fen=cost),
+                bill=dict(row.bill, listing_id=key, monthly_fen=cost, items_fen=items),
                 commutes=(row.commutes[0].model_copy(update={"listing_id": key}),))
         result = rank([clone("Z", 289200), clone("B", 289201), clone("A", 289201)])
         self.assertEqual([i["listing_id"] for i in result["items"]], ["Z", "A", "B"])

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, NonNegativeInt, model_validator
 
-from rental.adapters.demo import DemoSnapshot
+from rental.adapters.demo import DESTINATION_ALIASES, DemoSnapshot
 from rental.agents import Handlers
 from rental.schemas import Commute, Listing, Message, ToolCall, ToolResponse, check_payload
 
@@ -120,17 +120,23 @@ def _fee_items(row: Listing, review: Optional[FeeReview]) -> tuple:
     return monthly, signing, deferred, applied
 
 
-def _bill(row: Listing, transit: Optional[int], review: Optional[FeeReview],
-          budget: dict, days: int) -> dict:
-    extra, signing, deferred, applied = _fee_items(row, review)
+def base_items(row: Listing) -> tuple[dict, dict]:
+    """挂牌基础金额（分）。账单计算与排序复核共用，未知值保留为空。"""
     rent = row.rent_fen
 
     def rent_for(months):
         return None if rent is None or months is None else rent * months
 
-    monthly = dict(rent=rent, utilities_estimate=row.utilities_fen, transit=transit, **extra)
-    upfront = dict(deposit=rent_for(row.deposit_months), prepay=rent_for(row.prepay_months),
-                   broker=row.broker_fen, **signing)
+    return (dict(rent=rent, utilities_estimate=row.utilities_fen),
+            dict(deposit=rent_for(row.deposit_months), prepay=rent_for(row.prepay_months), broker=row.broker_fen))
+
+
+def _bill(row: Listing, transit: Optional[int], review: Optional[FeeReview],
+          budget: dict, days: int) -> dict:
+    extra, signing, deferred, applied = _fee_items(row, review)
+    monthly, upfront = base_items(row)
+    monthly.update(transit=transit, **extra)
+    upfront.update(signing)
     missing = [k for k in ("rent_fen", "deposit_months", "prepay_months", "broker_fen",
                            "utilities_fen") if getattr(row, k) is None]
     if transit is None:
@@ -143,7 +149,8 @@ def _bill(row: Listing, transit: Optional[int], review: Optional[FeeReview],
                 formula_version="v1", basis="REVIEWED" if reviewed else "PROVISIONAL",
                 monthly_fen=m, upfront_fen=u, items_fen=monthly, upfront_items_fen=upfront,
                 deferred_once_fen=deferred, applied_fee_ids=applied, missing_fields=missing,
-                included_fee_ids=list(review.included_fee_ids) if review else [],
+                # 已含在基础价、基础中介费或另一条同项记录中的编号也须可追溯。
+                included_fee_ids=[f.fee_id for f in review.fees if f.fee_id not in applied] if review else [],
                 assumptions=dict(utilities_estimated=True, days_per_month=days),
                 budget=dict(monthly=_compare(m, budget, "monthly_fen"),
                             upfront=_compare(u, budget, "upfront_fen")))
@@ -190,7 +197,7 @@ class CostTools:
         if any(type(g["days"]) is not int for g in groups) or sum(g["days"] for g in groups) != days:
             raise CostError("INVALID_DAYS", "出行日分组须完整覆盖每月通勤天数")
         destination = work.get("destination")
-        destination = {"中关村": "ZGC", "望京": "WJ"}.get(destination, destination)
+        destination = DESTINATION_ALIASES.get(destination, destination)
         total, missing, used = 0, False, {}
         for group in groups:
             for direction in ("outbound", "inbound"):

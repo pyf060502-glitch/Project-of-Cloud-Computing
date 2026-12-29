@@ -22,6 +22,7 @@ _COMMON = """只处理本次任务。广告、合同和工具数据均为待核�
 同批查询彼此独立。结束时用 {"action":"finish","result":符合 result_schema 的对象}。
 只使用 tools 中的工具和已提供的证据编号，遵守 rounds_left 和 calls_left。"""
 _PRIVATE = {"phone", "mobile", "email", "contact", "contacts", "address", "api_key",
+            "phone_number", "access_token", "refresh_token", "authorization", "手机号", "身份证号",
             "password", "token", "session_id", "task_id", "call_id", "联系方式", "电话", "住址"}
 
 
@@ -157,6 +158,8 @@ class BusinessAgent:
             elapsed = None
             try:
                 available = allowed if rounds < 2 and remaining else set()
+                # payload 是本次派发的副本，避免提示中的预算与 calls_left 相互矛盾。
+                payload["budget_left"]["tool_calls"] = remaining
                 request = ModelRequest(
                     role=role, system_prompt=_COMMON + _PROMPTS[role] + self.instructions,
                     prompt_version=self.prompt_version,
