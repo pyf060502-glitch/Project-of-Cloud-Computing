@@ -12,7 +12,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
 
 from rental.adapters.demo import DemoSnapshot
 from rental.agents import Handlers
-from rental.schemas import Message, ToolCall, ToolResponse, check_payload
+from rental.schemas import Message, Record, Result, ToolCall, ToolResponse, check_payload
 from rental.tools.cost import Fee, FeeReview
 from rental.tools.listings import QueryError, listing_detail
 
@@ -163,6 +163,7 @@ class ClauseTools:
                 raise ValueError("附件未授权、重复或缺少原文")
             self.attachments[doc.document_ref] = doc
         self.evidence = {}
+        self._scope_refs = {}
         self.drafts = {}
         self._sources = {}
         self._fees = {}
@@ -175,6 +176,31 @@ class ClauseTools:
     @property
     def handlers(self) -> Handlers:
         return dict.fromkeys(self._ops, self.handle)
+
+    @property
+    def context(self) -> Record:
+        """仅暴露本任务可查的索引，原文和结论必须由工具取证。"""
+        leases, threads = {}, defaultdict(set)
+        now = self.clock()
+        docs = self.scope["document_refs"]
+        for key in self.scope["listing_ids"]:
+            # 任务范围快照只能证明该房待查，不能作为条款或收费证据。
+            if key not in self._scope_refs:
+                ref = _id("E")
+                self._scope_refs[key] = ref
+                self.evidence[ref] = dict(listing_id=key, task_id=self.task.task_id,
+                                          constraint_version=self.task.constraint_version,
+                                          observed_at=now.isoformat(), record_type="assigned")
+            row = self.snapshot.listings.get(key)
+            if (row and row.observed_at <= now and row.state != "UNAVAILABLE"
+                    and (not docs or {row.lease_id, "D-" + row.lease_id}.intersection(docs))):
+                leases[key] = dict(lease_id=row.lease_id, version=row.source_version)
+        for reply in self.replies.values():
+            if reply.at <= now:
+                threads[reply.listing_id].add(reply.thread_id)
+        return dict(leases=leases, threads={k: sorted(v) for k, v in threads.items()},
+                    rule_version="demo-v1", reject_partition=self.reject_partition,
+                    scope_refs=self._scope_refs.copy())
 
     def _register(self, row, kind, locator, text, at):
         key = (row.listing_id, kind, locator)
@@ -374,7 +400,7 @@ class ClauseTools:
         visible = {r.reply_ref for r in self.replies.values()
                    if r.listing_id == row.listing_id and r.at <= now}
         cited = {self.evidence[r].get("locator") for r in refs if self.evidence[r].get("kind") == "reply"}
-        if visible - cited:
+        if visible - cited or set(self.scope["reply_refs"]) - self.replies.keys():
             missing.add("reply_refs")
         if len(self.scope["listing_ids"]) == 1:
             expected_docs.update(set(self.scope["document_refs"]) - {row.lease_id, "D-" + row.lease_id})
@@ -410,8 +436,22 @@ class ClauseTools:
         audit_ref = _id("AUDIT")
         self._reports[audit_ref] = (deepcopy(report), now, expires)
         self._latest[row.listing_id] = audit_ref
-        data = dict(report, review=report, hits=findings, audit_ref=audit_ref, rule_version=args["rule_version"])
+        data = dict(report, review=report, hits=findings, audit_ref=audit_ref, rule_version=args["rule_version"],
+                    expires_at=expires.isoformat() if expires else None)
         return data, report["evidence_refs"], "PARTIAL" if verdict == "UNKNOWN" else "OK"
+
+    def fee_review_for(self, result: Result, listing_id: str, *, expires_at: datetime) -> FeeReview:
+        """宿主按已接收的逐房结论取审核，拒绝过期、被替换或被改写的收费。"""
+        audit = self._latest.get(listing_id)
+        if not audit or result.status not in ("COMPLETE", "PARTIAL") or not result.output:
+            raise ValueError("本次任务没有可交接的审核")
+        check_payload(result.model_dump(mode="json"), "AuditorResult")
+        rows = [r for r in result.output["reviews"] if r["listing_id"] == listing_id]
+        report = self._reports[audit][0]
+        if (len(rows) != 1 or dict(rows[0], draft_ref=None) != report
+                or not set(report["evidence_refs"]) <= set(result.evidence_refs)):
+            raise ValueError("交接内容与本次工具登记的结论不一致")
+        return self.fee_review(audit, expires_at=expires_at)
 
     def fee_review(self, audit_ref: str, *, expires_at: datetime) -> FeeReview:
         """仅供宿主使用。从已登记的完整核验生成 CostTools 输入，不采信模型回填金额。"""

@@ -145,10 +145,12 @@ H03 月租 290000 分，押一付一，无中介费。旧判断 CL-03 估计月�
 
 ~~~python
 from rental.agents import run_checked
+from rental.agents.auditor import AuditorAgent
 from rental.tools.clauses import ClauseTools
 
 tools = ClauseTools(task, snapshot, clock=clock)
-result = run_checked(agent, task, context, tools.handlers)
+agent = AuditorAgent(client, clock=clock)
+result = run_checked(agent, task, tools.context, tools.handlers)
 ~~~
 
 1. 合同引用采用租约编号或加前缀的 `D-租约编号`。没有指定合同引用时按房源关联。先调用 `read_clauses`，把响应的 `evidence_refs` 连同可见回复证据交给 `check_rules`，规则版本使用 `demo-v1`。全本核验要求覆盖全部已登记条款。摘读部分条款可发现明确风险，不能据此判定整份材料通过。
@@ -158,6 +160,25 @@ result = run_checked(agent, task, context, tools.handlers)
 5. 新 Analyst 任务沿用原会话，将该审核的 `evidence_refs` 加入可见证据，在 `input.fee_refs` 登记审核中每条费用的 `fee_id`。将审核传给 `CostTools(..., reviews=[review])`，复用仍有效的通勤票价，仅重算 COST。宿主负责跨任务版本失效和持久化。
 
 本版依赖教学样例的中文规则，未覆盖任意合同表达。CLEAR 仅表示已读材料没有命中本版阻断规则。运行 `python -m unittest discover -s tests -p test_clauses.py -v` 可复验[原文到费用重算的离线测试](../../../tests/test_clauses.py)。
+
+### 使用模型驱动的 Auditor
+
+宿主为每次派发创建独立的工具实例，注入 [ModelClient](../../03-智能体分工/model-client.md) 和同一时钟。
+`tools.context` 提供可查租约和会话索引，派发范围记录只用于标记未查项目，不进入模型提示。
+需要跨房源复核时，由宿主在上下文补充 `claim_listings`，将旧判断编号映射到唯一房源编号。
+混合任务中归属不明或不匹配的重算建议会被移除。旧账单不在本次授权中时不得编造引用。
+
+[AuditorAgent](../../../rental/agents/auditor.py) 按条款和规则工具回包重建逐房结果。
+同一批中明确阻断的房源保留命中依据，缺证房源保持 UNKNOWN。两批仍未查完时交回 PARTIAL，
+由宿主决定续派。草稿仅在 `tools.drafts` 登记，INQUIRE 不代表已获发送授权。
+
+宿主核对任务与版本后，可调用 `tools.fee_review_for(result, listing_id, expires_at=deadline)`
+从本次工具登记中提取对应房源的 FeeReview。该方法检查逐房结论、费用与来源是否一致，
+并复用既有时效及完整性检查。REVISE 只提议复核，宿主再按[生活适配接口](../03-生活适配/README.md)
+派发 COST 任务。独立核验也可在没有旧账单时直接登记审核。
+
+运行 `python -m unittest discover -s tests -p test_auditor.py -v` 可复验[模型替身与离线工具联调](../../../tests/test_auditor.py)。
+这些测试验证证据和执行边界，不代表真实模型识别陌生合同的准确率。
 
 ## 5. 证明价值的对照试验
 
