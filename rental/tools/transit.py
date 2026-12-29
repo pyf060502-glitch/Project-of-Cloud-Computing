@@ -75,6 +75,26 @@ class TransitTools:
     def handlers(self) -> Handlers:
         return dict.fromkeys(self._operations, self.handle)
 
+    def resume_routes(self, previous: "TransitTools") -> list[dict]:
+        """只恢复宿主再次授权的原始路线，不接受模型提交的分段或票价。"""
+        if (self.task.session_id != previous.task.session_id
+                or self.task.constraint_version != previous.task.constraint_version
+                or self.constraints != previous.constraints or self.network != previous.network):
+            raise ValueError("不能跨会话、约束或路网复用分段")
+        restored = []
+        for ref in self.task.payload["evidence_refs"]:
+            if ref not in previous._routes:
+                continue
+            route = deepcopy(previous._routes[ref])
+            if not {route["origin"], route["destination"]} <= self.places:
+                raise ValueError("续派路线超出授权范围")
+            self._routes[ref] = route
+            self._paths[tuple(route["leg_refs"])] = route
+            self.fares[ref] = previous.fares[ref]
+            restored.append(dict(route_ref=ref, listing_id=self.fares[ref].listing_id,
+                                 leg_refs=list(route["leg_refs"]), stops=deepcopy(route["stops"])))
+        return restored
+
     def handle(self, call: ToolCall) -> ToolResponse:
         call.check_task(self.task)
         if call.name not in self._operations:
@@ -173,10 +193,12 @@ class TransitTools:
             route = self._routes.get(area["route_ref"])
             if not route:
                 raise TripError("OUT_OF_SCOPE", "无效路线引用")
+            listing_id = self.fares[area["route_ref"]].listing_id
             nodes = {route["origin"]} | {leg["to"] for leg in route["legs"]}
         else:
             if area["place_id"] not in self.places:
                 raise TripError("OUT_OF_SCOPE", "地点未授权")
+            listing_id = self.homes.get(area["place_id"])
             nodes = {area["place_id"]}
         at = self._local(args["at"])
         walks = self._walks(area["place_id"]) if "place_id" in area else {}
@@ -196,7 +218,10 @@ class TransitTools:
                                   service_date=self.day, source_version=self.version,
                                   updated_at=self.network["observed_at"]))
         items.sort(key=lambda p: (p["walk_min"] is None, p["walk_min"], p["distance_m"], p["poi_id"]))
-        return {"pois": items}, "OK" if items else "EMPTY"
+        data = {"pois": items}
+        if listing_id:
+            data["listing_id"] = listing_id
+        return data, "OK" if items else "EMPTY"
 
     def _paths_to(self, node, end, modes, via, visited=()):
         """只枚举小型教学路网中的简单路径，先确认连通性再逐班验算。"""
@@ -291,7 +316,8 @@ class TransitTools:
             raise TripError("MISSING_PATH", "没有可核实的连通路径")
         routes.sort(key=lambda r: (r["duration_min"], r["fare_fen"]))
         partial = any(f["reason"] in ("MISSING_TIMETABLE", "ENTRANCE_UNKNOWN") for f in failures)
-        return dict(routes=routes, failures=failures), "PARTIAL" if partial else "OK"
+        home = dest if origin == self.work else origin
+        return dict(listing_id=self.homes[home], routes=routes, failures=failures), "PARTIAL" if partial else "OK"
 
     def _check(self, args: dict) -> tuple:
         routes = {k: self._paths.get(tuple(refs)) for k, refs in args["legs"].items()}

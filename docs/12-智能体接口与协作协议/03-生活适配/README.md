@@ -174,6 +174,27 @@ result = run_checked(agent, task, context, cost.handlers)
 - `budget.monthly` 和 `budget.upfront` 的 `margin_fen` 为上限减支出。正数和零为 WITHIN，负数为 OVER，明确不限为 UNLIMITED，缺少上限或待算金额为 UNKNOWN。预算比较不能代替审核或决定最终入选。
 - 重算沿用仍有效的票价引用，从原始明细重新求和。宿主按 `cost_ref` 从 `cost.evidence` 取出输入与结果并持久化，负责旧判断失效和新旧关联。模型不能直接填报金额、豁免、审查状态或覆盖历史。
 
+### 模型驱动的独立调用与续派
+
+使用 [AnalystAgent](../../../rental/agents/analyst.py) 和 [AnalystTools](../../../rental/tools/analyst.py)。
+宿主准备已校验的 Analyst TASK、离线快照、带时区时钟、授权票价、审核记录及符合 ModelClient 契约的客户端。
+首次检索可以省略 `fares` 和 `reviews`。每次派发新建一个工具实例。
+
+~~~python
+from rental.agents import run_checked
+from rental.agents.analyst import AnalystAgent
+from rental.tools.analyst import AnalystTools
+
+tools = AnalystTools(message, snapshot, clock=clock, fares=approved_fares, reviews=reviews)
+agent = AnalystAgent(client, clock=clock)
+result = run_checked(agent, message, tools.context, tools.handlers)
+~~~
+
+- 同时检查 TRIP 和 COST 时，首轮查询的通勤记录可在次轮直接用于账单。汇总通勤与独立分段路网使用不同快照，不能混用票价。每次派发限两批，模型决定查询、备选方案与复核请求。程序按房源重建结果，分项和预算差额可按 `cost_ref` 查 `tools.cost.evidence`。
+- 收到新条款后，宿主用 `ClauseTools.fee_review` 生成当前审核，仅为受影响房源派发 COST。把审核证据和仍有效的原票价编号列入 `payload.evidence_refs`，把该房全部费用编号列入 `input.fee_refs`，按原编号从上次 `tools.transit.fares` 取出获准票价。新账单独立登记，旧记录由宿主保留。费用冲突须复核，不能自行减免。
+- 夜班任务由宿主提供 `routine` 和 `amenities`。若先查设施再改道，两轮内来不及核验时返回 PARTIAL。续派时将批准复用的 `route_ref` 放入新任务证据列表，构造工具时传 `previous=上次工具实例.transit`。仅恢复同会话、同约束版本、相同约束和路网下仍获授权的分段及票价。核验明细、末班失败记录及设施查询可按引用查 `tools.evidence`，不将整个证据库传入模型。
+- 运行 `python -m unittest discover -s tests -p test_analyst.py -v` 可复现[离线联调](../../../tests/test_analyst.py)。脚本客户端只用于验证业务执行和边界，真实模型决策效果仍需单独评估。
+
 ## 6. 如何测出增量价值
 
 **三种做法用同一份资料。** 人工组可自行查阅房源、时刻表、营业记录与条款，使用相同计算工具。无模型组用结构化条件、分时路网、费用规则和路线枚举，允许搜索沿途门店与替代交通，双方都能处理两种时间口径。Agent 组追加自然语言理解和自主选查。给三组同一批任务、相同工具访问范围与查询预算。分开记录数据访问次数、用户主动操作次数、必要和多余追问、用时与模型开销。
