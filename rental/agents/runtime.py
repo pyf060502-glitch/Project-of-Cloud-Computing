@@ -86,8 +86,6 @@ def _preflight(batch, tools, task, listings, refs, remaining, seen):
         for key in ("area_ids", "source_ids", "fee_refs"):
             if key in args and not set(args[key]) <= set(task.input.get(key, [])):
                 raise _Blocked("argument_scope")
-        if name == "search_listings" and args["limit"] > task.input["limit"]:
-            raise _Blocked("search_limit")
         signature = (name, json.dumps(args, sort_keys=True))
         if signature in seen or signature in pending:
             raise _Blocked("duplicate_call")
@@ -104,6 +102,24 @@ def _log(event):
 
 
 class BusinessAgent:
+    prompt_version = "1.0"
+    instructions = ""
+
+    def _check_batch(self, task, calls, history):
+        for call in calls:
+            if call.name == "search_listings" and call.args["limit"] > task.input["limit"]:
+                raise _Blocked("search_limit")
+
+    def _finish(self, task, result, history):
+        return result
+
+    def _validate_observation(self, task, call, response):
+        """各角色在数据进入模型上下文之前检查工具专用字段。"""
+
+    def _stop(self, task, reason, history):
+        return Result(status="BLOCKED", summary="任务已挂起：" + reason,
+                      evidence_refs=[], output=None, request=None)
+
     def __init__(self, role: Role, client: ModelClient, *,
                  clock: Callable[[], datetime] = _utcnow,
                  record: Callable[[Record], None] = _log):
@@ -135,14 +151,15 @@ class BusinessAgent:
             return seconds
 
         while True:
-            event = dict(role=role.value, prompt_version="1.0", retries=repairs,
+            event = dict(role=role.value, prompt_version=self.prompt_version, retries=repairs,
                          model=None, input_tokens=None, output_tokens=None, failure=None)
             start = monotonic()
             elapsed = None
             try:
                 available = allowed if rounds < 2 and remaining else set()
                 request = ModelRequest(
-                    role=role, system_prompt=_COMMON + _PROMPTS[role], prompt_version="1.0",
+                    role=role, system_prompt=_COMMON + _PROMPTS[role] + self.instructions,
+                    prompt_version=self.prompt_version,
                     task=_public(payload), context=_public(context),
                     tools={k: _schema("tools", k) for k in sorted(available)},
                     result_schema=_schema("protocol", role.value + "Result"),
@@ -161,10 +178,11 @@ class BusinessAgent:
                         data = action.result.model_dump(mode="json")
                         check_payload(data, role.value + "Result")
                         _scope(data, listings, refs, drafts)
-                        return action.result
+                        return self._finish(task, action.result, history)
                     if rounds >= 2:
                         raise _Blocked("round_limit")
                     _preflight(action, allowed, task, listings, refs, remaining, seen)
+                    self._check_batch(task, action.calls, history)
                 except ValueError as exc:
                     event["failure"] = "invalid_format"
                     if repairs:
@@ -187,6 +205,7 @@ class BusinessAgent:
                     time_left()
                     if not isinstance(response, ToolResponse) or response.status == "ERROR":
                         raise _Blocked("tool_error")
+                    self._validate_observation(task, call, response)
                     refs.update(response.evidence_refs)
                     if call.name == "draft_inquiry" and isinstance(response.data.get("draft_ref"), str):
                         drafts.add((call.args["listing_id"], response.data["draft_ref"]))
@@ -204,8 +223,7 @@ class BusinessAgent:
                 reason = str(exc) if isinstance(exc, _Blocked) else (
                     "timeout" if isinstance(exc, TimeoutError) else "model_unavailable")
                 event["failure"] = reason
-                return Result(status="BLOCKED", summary="任务已挂起：" + reason,
-                              evidence_refs=[], output=None, request=None)
+                return self._stop(task, reason, history)
             finally:
                 event["elapsed_ms"] = round((elapsed if elapsed is not None else monotonic() - start) * 1000)
                 self.record(event)

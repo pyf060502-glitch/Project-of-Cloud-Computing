@@ -41,13 +41,15 @@ Scout 负责回答 **“已经查过哪些范围，哪些值得送去复核，�
 
 ### 离线工具接入
 
-[ScoutTools](../../../rental/tools/listings.py) 实现本节六个工具。宿主先校验 Scout 的 TASK 信封，按任务裁剪快照，再为每次派发创建一个实例。以下代码假设宿主已提供 `message`、`agent`、`context` 和返回带时区时间的模拟时钟 `clock`。
+[ScoutTools](../../../rental/tools/listings.py) 实现本节六个工具。宿主先校验 Scout 的 TASK 信封，按任务裁剪快照，再为每次派发创建一个实例。以下代码假设宿主已提供 `message`、符合 [ModelClient 契约](../../03-智能体分工/model-client.md) 的 `client`、授权的 `context` 和返回带时区时间的模拟时钟 `clock`。
 
 ~~~python
 from rental.adapters.demo import load_snapshot
 from rental.agents import run_checked
+from rental.agents.scout import ScoutAgent
 from rental.tools.listings import ScoutTools, demo_ads
 
+agent = ScoutAgent(client, clock=clock)
 ads = demo_ads(load_snapshot())
 tools = ScoutTools(message, ads, clock=clock)
 result = run_checked(agent, message, context, tools.handlers)
@@ -57,7 +59,9 @@ result = run_checked(agent, message, context, tools.handlers)
 - [独立夜班样例](night.json) 使用 `ScoutTools.night(message, clock=clock)`。授权范围可用 Z1、Z2 和 A、B，挂牌与站点检索数据位于 Z2，模拟时钟取 2027-01-08 22:30（UTC+8）。入口坐标、站距、报价、房屋单元映射和有效期均为合成数据。半径使用预先给定的站距，不代表实际步行路线。
 - 工具按已知硬条件与查询条件的交集初筛。月预算只约束租金下界，不能由此认定月总达标。已过期的挂牌可展示，但在租查询返回 UNKNOWN，未核实前不得放行。多来源报价保留在各自的详情中。分页大小与最终候选数分开，游标只在当前实例及原查询有效。
 - `tools.evidence` 记录成功和空查询的参数、版本、结果、来源行与有效期，按响应中的证据号读取。仅供宿主登记，不能整体提供给模型。宿主仍需控制调用预算、持久化和最终候选校验。
-- [离线测试](../../../tests/test_listings.py) 使用脚本替身演示完整回包。运行 `python -m unittest discover -s tests -p test_listings.py -v`。这项测试不评估模型的自主决策能力。
+- [ScoutAgent](../../../rental/agents/scout.py) 由模型选择查询、提名及排列候选。程序按实际回包重建地点、来源、证据、缺口、排除原因和搜索范围。单页大小由查询设置，最终交付受 `input.limit` 限制。地点、硬条件、入住日或有效在租证据不足时暂不交付。仅有局部查询或未翻完的页不能证明范围已查尽。
+- 宿主负责核对 `access_hint` 的证据来源与有效期。续派时从上次登记的有效搜索证据提取挂牌编号，经授权后放入 `context["listing_ids"]`，并将所需证据编号列入新 TASK。新派发重新查详情、在租及去重。宿主合并各次 `searched_scopes`，不向模型发送整个证据库。游标只在原工具实例中有效。
+- [角色测试](../../../tests/test_scout.py) 使用模拟模型和实际离线工具。运行 `python -m unittest discover -s tests -p test_scout.py -v`。另见[工具测试](../../../tests/test_listings.py)。这些测试不评估真实模型的自主决策能力。
 
 ## 3. 让新证据改变检索计划
 
