@@ -1,0 +1,20 @@
+{
+  "version": "night-v1",
+  "observed_at": "2027-01-08T22:00:00+08:00",
+  "expires_at": "2027-01-09T00:00:00+08:00",
+  "area_id": "Z2",
+  "places": [
+    {"place_id":"P7","city":"北京","name":"模拟园区东门","lat":39.900,"lon":116.400},
+    {"place_id":"P8","city":"北京","name":"模拟园区西门","lat":39.900,"lon":116.390}
+  ],
+  "services": [
+    {"line_id":"N8","direction":"outbound","from":"2027-01-08T22:00:00+08:00","until":"2027-01-08T23:30:00+08:00","timetable_ref":"N8-0108",
+     "stops":[{"stop_id":"T7","place_id":"P7","sequence":7},{"stop_id":"T8","place_id":"P8","sequence":8}]}
+  ],
+  "listings": [
+    {"id":"S-A","source":"A","unit":"U1","place":"P7","name":"模拟东苑","rent_fen":270000,"distances_m":{"T7":300,"T8":1100}},
+    {"id":"S-B","source":"B","unit":"U1","place":"P7","name":"模拟东苑","rent_fen":270000,"distances_m":{"T7":300,"T8":1100}},
+    {"id":"S-C","source":"A","unit":"U2","place":"P7","name":"模拟东苑","rent_fen":280000,"distances_m":{"T7":500,"T8":900},"expires_at":"2027-01-08T22:15:00+08:00"},
+    {"id":"S-D","source":"B","unit":"U3","place":"P8","name":"模拟西苑","rent_fen":290000,"distances_m":{"T7":1200,"T8":400}}
+  ]
+}

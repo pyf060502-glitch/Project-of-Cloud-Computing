@@ -20,6 +20,26 @@
 
 **导入守门**。金额从十进制元转整数分，比例用基点，时长用整数分钟。主键重复、关系错配、负金额、时间倒置直接报错。关键字段缺失留空并挂待办，绝不填零。相同平台房源 ID 的更新追加新版本。跨来源地址相近只提示可能重复，确认同一房后才合并，保留两份证据。新数据先写快照，再发布版本，保证同次评估读到同一批数据。
 
+### 已实现的离线适配接口
+
+原有 `load_demo()` 继续返回原始房源、租约与预约三元组。业务工具用 `load_snapshot()` 一次导入，向同次评估的各个工具传递同一份快照。不要把整份快照或原始 CSV 塞进模型上下文。
+
+```python
+from rental.adapters.demo import load_snapshot
+
+snapshot = load_snapshot()
+home = snapshot.listings["H03"]
+commute = snapshot.commutes[home.listing_id, "ZGC", "WEEKDAY-AM"]
+clauses = dict(snapshot.leases[home.listing_id].clauses)
+review = snapshot.reviews.get(home.listing_id)
+print(home.rent_fen, commute.commute_min, clauses["7"])
+```
+
+- 适配器仅接受模拟模式的 `demo-v1`。版本由快照确定，来源为 `DEMO`。用预约样例的模拟时钟标记导入时间。可用 `source_row`（表头算第 1 行）和 `snapshot.raw_rows[房号]` 回查 CSV。样例没有地图入口数据，`place_id` 保持未知。
+- 中关村与望京的终点代码分别约定为 `ZGC` 和 `WJ`。工作日去程汇总按样例假设往返对称，仅用于基础估算。夜间、经停与看房站间路程不要复用该数据。
+- 房源、通勤与租约分别提供 `missing_fields`。业务工具按本次任务判断缺口是否阻断，例如缺中介费不能认定签约支出已核实，缺采光记录仅在用户要求时影响入选。空条款不能当作已排除风险。
+- 数据异常时整批导入失败，不返回部分结果。适配器只构建内存快照，版本持久化和待办派发由宿主负责。可用 `python -m unittest discover -s tests -p test_demo.py -v` 单独运行导入测试。
+
 ## 2. 入选条件与审查规则
 
 默认用户要求整租、有独卫、可在 2 月 1 日入住，月总支出不超过 3200 元、签约支出不超过 10000 元、到中关村单程不超过 45 分钟。比较包含等号。**三个评估均为 VERIFIED，且没有阻断项**才进入排序。缺少决定性证据时挂起该房，给出需补的字段。偏好缺失可以进入下一步，展示信息缺口。
@@ -57,6 +77,31 @@
 | 资料完整度 | 朝向记录、隔音记录、水电类型每个已知项 5 分 | 记录“待核实”和空值均不算已知。此项衡量信息量，不代表隔音好 |
 
 总分比较用未舍入值，展示保留两位。平分按月总低、通勤短、房源编号升序决胜。用户若只勾选一个偏好，将 25 分分配给该项。无偏好时所有房源统一给 0 分，并将其余三项合计按 75 分等比换算为百分制。不得按收入、性别等非需求字段打分。
+
+### 排序模块接入
+
+[排序实现](../../rental/ranking.py) 接收宿主组装的 [RankingCandidate](../../rental/schemas.py)。每个房源传一条，绑定会话、用户条件版本、挂牌、有效期和三项 RankingClaim。宿主只传当前获准读取的证据，先校验身份、证据真伪与有效期。未执行的判断留空，已失效的判断不得标记为 VERIFIED。
+
+| 输入 | 接入约定 |
+| --- | --- |
+| spec_eval、listing | 规格依据及在租状态取最新核验结果。重复挂牌的 canonical_id 指向主记录。若用户要求租期，lease_months 填写已确认适用的月数 |
+| cost_eval、bill | bill 使用 calculate_cost 的 data。判断引用须包含 cost_ref 及所用的每个 record_id、trip_ref。暂算、缺项、收费引用不一致均不能入选 |
+| commutes、trips | 输入实际选中的受限行程，不混入未选路线。分时路线使用 check_trip 的 data，含 listing_id、destination 和 source_version。分段数据必须与挂牌属于同一快照，不能将 L 系列路线套给 H 系列 |
+| risk_eval、review | 使用 check_rules 的 data.review。判断引用覆盖原文依据，明确的阻断优先于未执行项。R04 本身不等于超预算 |
+
+~~~python
+from rental.ranking import RankingTools
+
+# 调度方传入 Coordinator TASK、已授权快照列表和带时区的时钟
+ranking = RankingTools(task, candidates, clock=clock)
+handlers = ranking.handlers
+~~~
+
+管家通过 `rank_candidates({"listing_ids": [...]})` 选择授权范围内的房源。返回 `items`（按名次排列）、`excluded`（明确排除）、`pending`（待核实），三组互斥。只要有待核实项就返回 PARTIAL，仍可查看已核实结果。无合格且无待核实项返回 EMPTY。超出授权范围返回 ERROR。
+
+独立运行可调用 `rank_candidates(candidates, constraints, session_id=..., constraint_version=..., now=...)`。厨房和电梯硬要求由宿主通过 `required_features` 注入，默认均非必选。软配套与其他偏好并存时通过 `preference_weights` 提供已确认的正整数相对权重，键为偏好名及设施类别。上限缺省时待核实，明确不限时剔除该评分维度。展示分项已按有效权重折算，舍入前求总分。排序不读取看房时段。
+
+可运行 `python -m unittest discover -s tests -p test_ranking.py -v`，查看[两组条件的端到端费用和排序复算](../../tests/test_ranking.py)。
 
 ## 5. 联调时对照的答案
 

@@ -56,6 +56,27 @@ L-A、L-B 是独立教学样本，时间、路程、班次、商店和票价均�
 
 同样的方法可查超市、药店、诊所、公园、公交站。按用户关心的类别分别列出最近可达地点、步行米数、预计到达时是否开放及证据时间。家附近与沿途顺路是两种查询，不用固定半径内的店铺数量替代。
 
+## 离线实现与调用
+
+[TransitTools](../../rental/tools/transit.py) 绑定一份包含 TRIP 的 Analyst 任务。宿主传入通过协议校验的 `task`、裁剪后的 `context` 和角色实现 `agent`。
+
+~~~python
+from rental.adapters.demo import load_snapshot
+from rental.agents import run_checked
+from rental.tools.transit import TransitTools
+
+transit = TransitTools(task, load_snapshot())
+result = run_checked(agent, task, context, transit.handlers)
+~~~
+
+1. `lookup_commute` 只读 H 系列已登记的工作日汇总。已指定精确作息时应查分段路网。将查询后 `transit.fares` 中获准的引用传给 CostTools，按 `record_id` 引用票价。只有明确标记对称的记录可以复用为往返票价。
+2. [life-v1 路网](transit.json) 单独模拟 2027-01-08 的 L-A、L-B。坐标、早班车、入口时间和增补设施均为教学假设。使用 `resolve_place` 查入口，`route` 查指定时刻、方向及方式的路线。出发日期按当地时区确定，跨午夜班次可用完整 ISO 时间。每次试算新作息要由宿主提供匹配任务。此路网没有租约与租金，不和 H 系列账单混算。
+3. `search_poi` 按地点或登记过的路线查类别。半径筛选用样例近邻距离。地点查询另返回路网步行时间和距离。参数 `at` 为预计到店时刻，`at_state` 表示到店是否营业，`stay_state` 按同类需求的最长停留核验。沿途发现的设施须再查经停路线。
+4. `check_trip` 使用原路线的完整 `leg_refs` 和真实停留信息，逐段结果保留在 `routes`。经停点或停留变化须重新请求 `route`。返回直接与经停两种耗时、差额、到达时刻、票价和设施可用性。时间口径不明且影响结果时返回 CONDITIONAL。UNKNOWN 代表证据不足。判断仅适用于当前路线。
+5. `transit.evidence` 记录调用和查询结果，分段引用只在当前实例解析，宿主负责跨任务持久化和授权。缺路段、缺班次、确认停运和错过末班分别处理。路网只覆盖小规模演示路径，未接真实地图或库存服务。
+
+运行 `python -m unittest discover -s tests -p test_transit.py -v` 可复验[测试场景](../../tests/test_transit.py)。
+
 ## 5. 验收时换三个条件
 
 1. 将 L-A 末班改为 23:02，重新比较轨道路程和公交，检查能否撤销“赶不上”判断。相同查询不得无限重试。

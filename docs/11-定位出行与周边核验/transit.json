@@ -1,0 +1,44 @@
+{
+  "version": "life-v1",
+  "observed_at": "2027-01-08T06:00:00+08:00",
+  "service_date": "2027-01-08",
+  "homes": {"L-A":"LA-S","L-B":"LB-S"},
+  "work": "OFFICE-E",
+  "entrance_hours": {
+    "OFFICE-E":[["06:00","23:59"]],
+    "LA-S":[["06:00","01:00"]],
+    "LB-S":[["06:00","01:00"]]
+  },
+  "places": [
+    {"place_id":"OFFICE-E","city":"北京","name":"望京办公园区东门","lat":39.990,"lon":116.460},
+    {"place_id":"LA-S","city":"北京","name":"模拟住宅甲南门","lat":39.941,"lon":116.490},
+    {"place_id":"LB-S","city":"北京","name":"模拟住宅乙南门","lat":39.945,"lon":116.510}
+  ],
+  "walks": [
+    ["OFFICE-E","A-METRO",5,350], ["A-X","A-PLATFORM",4,280],
+    ["OFFICE-E","A-BUS",6,420], ["A-END","LA-S",5,350],
+    ["A-END","SHOP-A-N",6,420], ["SHOP-A-N","LA-S",4,280],
+    ["OFFICE-E","B-RAIL",4,280], ["B-END","LB-S",6,420],
+    ["B-END","SHOP-B-N",3,210], ["SHOP-B-N","LB-S",5,350],
+    ["OFFICE-E","SHOP-C-N",2,140], ["SHOP-C-N","B-RAIL",3,210],
+    ["LA-S","A-AM",5,350], ["AM-OFFICE","OFFICE-E",4,280],
+    ["LB-S","B-AM",6,420],
+    ["LB-S","SHOP-B-N",5,350], ["LA-S","SHOP-A-N",4,280],
+    ["LB-S","PHARM-E",7,490], ["LB-S","PARK-S",6,420]
+  ],
+  "services": [
+    {"id":"A1","mode":"RAIL","from":"A-METRO","to":"A-X","min":14,"m":5200,"fen":200,"departures":["22:38"]},
+    {"id":"A2","mode":"RAIL","from":"A-PLATFORM","to":"A-END","min":5,"m":1800,"fen":100,"departures":["22:54"]},
+    {"id":"N8","mode":"BUS","from":"A-BUS","to":"A-END","min":22,"m":7200,"fen":300,"departures":["22:41","23:00","23:40"]},
+    {"id":"B1","mode":"RAIL","from":"B-RAIL","to":"B-END","min":18,"m":8600,"fen":400,"departures":["22:36","22:50"]},
+    {"id":"AM1","mode":"BUS","from":"A-AM","to":"AM-OFFICE","min":25,"m":7200,"fen":200,"departures":["08:08","08:18"]},
+    {"id":"AM2","mode":"RAIL","from":"B-AM","to":"AM-OFFICE","min":20,"m":8600,"fen":400,"departures":["08:10","08:20"]}
+  ],
+  "pois": [
+    {"poi_id":"SHOP-A","entrance_id":"SHOP-A-N","category":"生鲜蔬菜","name":"模拟甲生鲜店","near_m":{"A-END":420,"LA-S":280},"hours":[["07:00","23:30"]]},
+    {"poi_id":"SHOP-B","entrance_id":"SHOP-B-N","category":"生鲜蔬菜","name":"模拟乙生鲜店","near_m":{"B-END":210,"LB-S":350},"hours":[["07:00","23:30"]]},
+    {"poi_id":"SHOP-C","entrance_id":"SHOP-C-N","category":"生鲜蔬菜","name":"模拟园区菜店","near_m":{"OFFICE-E":140},"hours":[["07:00","22:00"]]},
+    {"poi_id":"PHARM","entrance_id":"PHARM-E","category":"药店","name":"模拟药店","near_m":{"LB-S":400},"hours":null},
+    {"poi_id":"PARK","entrance_id":"PARK-S","category":"公园","name":"模拟社区公园","near_m":{"LB-S":320},"hours":[["06:00","21:30"]]}
+  ]
+}
