@@ -7,4 +7,5 @@ __pycache__/
 .pytest_cache/
 .coverage
 *.sqlite3
+rental-usage*.jsonl
 .streamlit/secrets.toml
