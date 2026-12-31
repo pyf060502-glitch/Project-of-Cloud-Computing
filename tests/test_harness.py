@@ -91,8 +91,17 @@ class HarnessTests(unittest.TestCase):
 
     def test_no_fixed_order_for_model(self):
         def choose(data):
-            options = data["options"]
-            return dict(index=next((r["index"] for r in options if r["role"] == "Auditor"), 0))
+            self.assertNotIn("options", data)
+            rows = data["facts"]["progress"]
+            revision = data["plan"]["revision"]
+            if not rows:
+                step = dict(action="search", role="Scout", ids=[], goal="补充调查样本")
+            elif missing := [key for key, row in rows.items() if not row["reviewed"]]:
+                step = dict(action="audit", role="Auditor", ids=missing, goal="优先核对强制收费")
+            else:
+                step = dict(action="price", role="Analyst", ids=list(rows), goal="核对真实开支")
+            return dict(tool="submit_plan" if revision == 0 else "update_plan",
+                        revision=revision, steps=[step])
 
         with patch("rental.application.ChatClient.from_env", return_value=ScriptedPlanner(choose)):
             report = create_harness(live=True).run()
@@ -102,7 +111,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(report["metrics"]["tokens"], 20*len(report["trace"]))
 
     def test_invalid_planner_proposals_never_execute(self):
-        for value in [{"index": -1}, {"index": True}, {"index": 0, "budget": 0}, {"index": 1}]:
+        for value in [{"index": -1}, {"index": True}, {"index": 0, "budget": 0}, {"index": 1}, {"index": 0}]:
             with self.subTest(value=value):
                 h = create_harness()
                 h.coordinator.client = ScriptedPlanner(lambda data: value)

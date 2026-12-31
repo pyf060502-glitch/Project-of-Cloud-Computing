@@ -4,9 +4,11 @@ from collections import Counter
 from copy import deepcopy
 from time import monotonic
 
-from rental.agents.coordinator import Coordinator, Job
+from rental.agents.coordinator import Coordinator
 from rental.agents.model import ModelUnavailable
+from rental.orchestration.context import coordinator_context
 from rental.orchestration.dispatch import Dispatcher
+from rental.orchestration.planning import TITLES, Job, Plan, Planning
 from rental.schemas import Result
 
 ROTATION = ("Scout", "Analyst", "Auditor")
@@ -32,7 +34,7 @@ class Harness:
         self.started = monotonic()
         self.exhausted = False
         self.gaps: set[str] = set()
-        self.attempted: set[tuple] = set()
+        self.planning = Planning(host.session_id)
         self.ranking = host.rank()
 
     def tighten_commute(self, minutes: int) -> None:
@@ -53,6 +55,8 @@ class Harness:
                                 limit=minutes, version=h.version, excluded=sorted(self.out_of_range),
                                 reused_fares=[f.record_id for f in h.fares.values()]))
         self.ranking = h.rank()
+        h.usage.record("planning", "constraints_changed", h.version,
+                       excluded=len(self.out_of_range), retained_fares=len(h.fares))
 
     def dispute_monthly(self, listing_id: str, claimed_fen: int) -> None:
         """一条无依据的金额说法只产生待核问题，不能写入账单。"""
@@ -76,40 +80,24 @@ class Harness:
             dispute.update(status=status, actual_fen=amount, cost_ref=ref)
             self.events.append(dict(after=len(self.trace), kind=status, listing_id=key, cost_ref=ref))
 
-    def _options(self) -> list[Job]:
-        h = self.host
-        # 暂算未核合同时绝不能进入候选。CLEAR 且零附加费也要取得正式费用依据。
-        missing = tuple(k for k, row in h.rows.items() if row.review is None and k not in self.out_of_range)
-        fresh = tuple(k for k in missing if h.rows[k].bill is None)
-        reviewed = tuple(k for k in h.reviews if h.rows[k].cost_eval is None and k not in self.out_of_range)
-        options = []
-        if missing and (self.contract != "late" or not fresh):
-            options.append(Job("audit", missing, "核查在租候选的租约及强制收费"))
-        if fresh and self.contract != "first":
-            options.append(Job("estimate", fresh, "租约未核实，先查通勤并暂算支出"))
-        for action, reason, keys in (
-            ("price", "已有租约，直接核算通勤和完整费用", [k for k in reviewed if k not in h.fares]),
-            ("revise", "租约增加必付项，只重算受影响的费用",
-             [k for k in reviewed if k in h.fares and h.reviews[k].fees]),
-            ("confirm_cost", "确认无新增费用，沿用原票价核定账单",
-             [k for k in reviewed if k in h.fares and not h.reviews[k].fees]),
-        ):
-            if keys:
-                options.append(Job(action, tuple(keys), reason))
-        # 优先结清本批证据，只有仍不足才取下一批。排除已看过的房源。
-        enough = len(self.ranking["items"]) >= self.count
-        if not options and not self.exhausted and (not enough or self.exhaustive):
-            reason = "查完剩余范围，比较更优房源" if enough else "合格数量不足，按原条件补搜"
-            options.append(Job("search", (), reason if h.rows else "查询首批在租候选"))
-        return options
+    def next_plan(self) -> Plan:
+        """只读管家已提交的剩余计划。预览不会生成任务或调用模型。"""
+        return self.planning.read(self.host.version)
+
+    def _plan_report(self) -> dict:
+        eligible = [row["listing_id"] for row in self.ranking["items"]]
+        return dict(self.next_plan().snapshot(), target=self.count, eligible_ids=eligible,
+                    remaining=max(0, self.count - len(eligible)), memory_revision=self.host.memory.revision)
 
     def _stop(self, status: str, reason: str) -> None:
         self.status, self.reason = status, reason
+        self.host.usage.record("planning", "stopped", self.host.version, status=status,
+                               dispatches=len(self.trace))
 
     def _execute(self, job: Job) -> Result:
         h = self.host
         if job.action == "search":
-            result = h.scout(self.page_size)
+            result = h.scout(self.page_size, goal=job.reason)
             if result.output:
                 self.exhausted = result.output["exhausted"]
                 for row in result.output["excluded"]:
@@ -117,8 +105,8 @@ class Harness:
                         self.gaps.add("place_id")
             return result
         if job.action == "audit":
-            return h.audit(list(job.ids))
-        return h.analyze(list(job.ids), cost_only=job.action in {"revise", "confirm_cost"})
+            return h.audit(list(job.ids), goal=job.reason)
+        return h.analyze(list(job.ids), cost_only=job.action in {"revise", "confirm_cost"}, goal=job.reason)
 
     def step(self) -> None:
         if self.status != "RUNNING":
@@ -128,40 +116,36 @@ class Harness:
         if left <= 0:
             self._stop("BLOCKED", "超过执行期限")
             return
-        options = self._options()
-        eligible = [row["listing_id"] for row in self.ranking["items"]]
-        if not options:
-            if len(eligible) >= self.count:
-                self._stop("COMPLETE", "已达到目标数量，按已核验候选排序")
-            elif self.gaps or self.ranking["pending"]:
-                self._stop("PARTIAL", "缺少有效证据，需补充资料")
-            else:
-                self._stop("PARTIAL", "当前授权范围已查尽，合格数量不足")
-            return
-        remaining = h.max_tools - len(h.calls)
         turns = len(self.trace) + h.idle_turns
-        if turns >= h.max_steps or remaining <= 0:
-            self._stop("BLOCKED", "派发或工具额度已耗尽")
-            return
-        if self.strategy == "round_robin":
-            role = ROTATION[turns % len(ROTATION)]
-            options = [j for j in options if j.role == role]
-            if not options:
-                self.events.append(dict(after=len(self.trace), kind="IDLE", role=role, turn=turns+1))
+        try:
+            # 第一项业务操作始终是构建上下文。此时没有读取、生成或修改计划。
+            facts, refs = coordinator_context(
+                h.memory, h.constraints, h.version, target=self.count,
+                eligible_ids=[row["listing_id"] for row in self.ranking["items"]],
+                excluded=self.out_of_range, disputed=[k for k, d in self.disputes.items() if d["status"] == "PENDING"],
+                contract=self.contract, exhaustive=self.exhaustive, exhausted=self.exhausted,
+                slot=ROTATION[turns % len(ROTATION)] if self.strategy == "round_robin" else None,
+                steps_left=h.max_steps-turns, tool_calls_left=h.max_tools-len(h.calls),
+                last=self.trace[-1] if self.trace else None)
+            enough = len(facts["eligible_ids"]) >= self.count
+            if not facts["progress"] and (self.exhausted or (enough and not self.exhaustive)):
+                if enough:
+                    self._stop("COMPLETE", "已达到目标数量，按已核验候选排序")
+                elif self.gaps or self.ranking["pending"]:
+                    self._stop("PARTIAL", "缺少有效证据，需补充资料")
+                else:
+                    self._stop("PARTIAL", "当前授权范围已查尽，合格数量不足")
+                return
+            if facts["steps_left"] <= 0 or facts["tool_calls_left"] <= 0:
+                self._stop("BLOCKED", "派发或工具额度已耗尽")
+                return
+            decision = h.plan(self.coordinator, self.planning, facts, refs, self.page_size)
+            if decision is None:
+                self.events.append(dict(after=len(self.trace), kind="IDLE", role=facts["slot"], turn=turns+1))
+                h.usage.record("planning", "idle", h.version, role=facts["slot"])
                 h.idle_turns += 1
                 return
-        facts = dict(target=self.count, eligible_ids=eligible, seen=len(h.rows),
-                     fees_discovered=any(r.fees for r in h.reviews.values()),
-                     disputed=[k for k, d in self.disputes.items() if d["status"] == "PENDING"],
-                     constraints=h.constraints.model_dump(mode="json", exclude_unset=True),
-                     steps_left=h.max_steps-turns, tool_calls_left=remaining)
-        try:
-            job = h.plan(self.coordinator, options, facts, self.page_size)
-            identity = (job.action, job.ids if job.ids else tuple(h.rows))
-            if identity in self.attempted:
-                self._stop("BLOCKED", "没有新证据，停止重复派发")
-                return
-            self.attempted.add(identity)
+            job, operation, revision = decision
             start = len(h.calls)
             previous = {k: h.rows[k].bill for k in job.ids}
             result = self._execute(job)
@@ -176,10 +160,17 @@ class Harness:
             self.trace.append(dict(step=len(self.trace)+1, turn=turns+1, version=h.version,
                                    role=job.role, action=job.action,
                                    decision=proposal.payload["output"]["action"],
-                                   reason=job.reason, listing_ids=list(job.ids), status=result.status,
+                                   reason=TITLES[job.action] if self.coordinator.client else job.reason,
+                                   listing_ids=list(job.ids), status=result.status,
                                    task_id=msg.task_id, message_id=msg.message_id, reply_to=reply.reply_to,
+                                   coordinator_task_id=proposal.task_id, plan_revision=revision,
+                                   plan_tool=operation, memory_revision=facts["memory_revision"],
+                                   pending_actions=[item.action for item in self.next_plan().jobs],
+                                   depends_on=h.memory.sources(msg.payload["evidence_refs"], h.version),
                                    tools=[c.name for c in h.calls[start:]], changes=changes,
                                    evidence_refs=result.evidence_refs))
+            h.usage.record("planning", "result", h.version, task_id=msg.task_id, role=job.role,
+                           action=job.action, status=result.status, tools=len(h.calls) - start)
             if result.status in {"FAILED", "BLOCKED"} or result.output is None:
                 failure = h.metrics[-1].get("failure") if h.metrics else None
                 self._stop("BLOCKED", failure or "业务角色未返回有效结果，请检查工具额度与资料")
@@ -202,27 +193,6 @@ class Harness:
             self.step()
         return self.report()
 
-    def _index(self) -> dict:
-        """持久化可反查的来源和数字，排除模型原文、广告文本与联系方式。"""
-        index = {}
-        for ref, entry in self.host.evidence.items():
-            call = entry.get("call", {})
-            args = call.get("args", {})
-            item = dict(tool=call.get("name"), task_id=call.get("task_id"),
-                        call_id=call.get("call_id"), version=call.get("constraint_version"),
-                        listing_id=args.get("listing_id", entry.get("listing_id")))
-            if ref in self.host.bills:
-                bill = self.host.bills[ref]
-                item.update({k: bill[k] for k in ("basis", "items_fen", "upfront_items_fen",
-                                                  "monthly_fen", "upfront_fen", "applied_fee_ids")})
-            elif call.get("name") == "lookup_commute":
-                data = entry["result"]["data"]
-                item.update({k: data.get(k) for k in ("destination", "commute_min", "fare_fen")})
-            elif call.get("name") == "read_clauses":
-                item["lease_id"] = args.get("lease_id")
-            index[ref] = item
-        return index
-
     def report(self) -> dict:
         h = self.host
         usage = h.metrics + self.coordinator.usage
@@ -242,6 +212,7 @@ class Harness:
                     constraints=h.constraints.model_dump(mode="json", exclude_unset=True),
                     source=h.snapshot.source_version, simulated_places=self.simulated_places,
                     exhaustive=self.exhaustive, exhausted=self.exhausted, gaps=sorted(self.gaps),
-                    trace=self.trace, evidence_index=self._index(),
+                    trace=self.trace, evidence_index=h.memory.evidence_index(),
+                    plan=self._plan_report(), usage_log=h.usage.snapshot(),
                     metrics=stats, ranking=self.ranking,
                     recommendations=self.ranking["items"][:self.count] if self.status != "BLOCKED" else []))

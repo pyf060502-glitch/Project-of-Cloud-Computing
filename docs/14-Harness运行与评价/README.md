@@ -23,8 +23,8 @@ python -X utf8 -m rental find --strategy round_robin --all
 ## 怎么看懂一次执行
 
 1. [应用入口](../../rental/application.py) 建立独立会话、教学时钟和预算。每个会话默认最多 20 轮、60 次业务工具和 240 秒。
-2. [执行循环](../../rental/orchestration/engine.py) 依据候选、租约审核、账单和缺项列出可行动作。[管家](../../rental/agents/coordinator.py) 决定先做哪一项。自动模式允许首批先估价，发现强制收费后优先核验后续房源的合同。first 和 late 固定证据先后次序，便于做受控实验。
-3. [派发器](../../rental/orchestration/dispatch.py) 经 run_checked 调用四个角色。每个业务步骤有两对 TASK 和 RESULT，第一对产生管家提案，第二对执行具体业务。只有宿主能登记证据和更新排序。重复提案、未知选项、跨房源证据、过期结果和超限调用均受检查。
+2. [执行循环](../../rental/orchestration/engine.py) 先组装本轮上下文。[管家](../../rental/agents/coordinator.py) 调用[计划工具](../16-计划上下文与记忆/README.md)制定或修改多步计划，每次仅派发校验通过的首步。离线管家在自动模式中允许首批先估价，发现强制收费后优先核验后续房源的合同。first 和 late 固定证据先后次序，便于做受控实验。
+3. [派发器](../../rental/orchestration/dispatch.py) 经 run_checked 调用四个角色。每个业务步骤有两对 TASK 和 RESULT，第一对产生管家提案，第二对执行具体业务。只有宿主能登记证据和更新排序。重复提案、计划版本、跨房源证据、过期结果和超限调用均受检查。
 4. 例如青禾公寓初算每月 3,112 元。租约第 7 条新增托管费 232 元和宽带费 120 元，原票价不变，单独重算得 3,464 元。原账单与更正账单按不同 cost_ref 保存。未通过核验的房源不进入推荐。首批合格数不够则排除已查房号补搜。
 5. COMPLETE 代表达到了本次目标。PARTIAL 表示已尽力但存在证据缺口或合格数不足。BLOCKED 表示预算或校验等阻止继续执行。程序退出码分别为 0、0、1，输入错误为 2。默认达到数量即停，--all 查完授权范围后再择优。
 
@@ -56,7 +56,7 @@ python -X utf8 -m rental replay <会话号> --db runs.sqlite3 --json
 
 ### 可选真实模型
 
-默认使用[离线客户端](../../rental/adapters/offline.py)和规则管家。显式设置 RENTAL_MODEL_URL（完整的 HTTPS /chat/completions 地址，本机允许 HTTP）、RENTAL_MODEL_NAME 和 RENTAL_MODEL_KEY 后运行 `python -X utf8 -m rental find --live`。密钥只放运行环境。运行时将发送约束、模拟业务数据和工具上下文给配置的服务，可能产生费用。供应商须支持非流式响应、模型版本及输入输出 token 统计。若配置不完整会拒绝启动，调用异常会挂起，不自动切回离线模式。业务模型提出工具或结论，模型管家从已授权选项中选择。同步网络请求的总耗时还受底层网络调用影响。
+默认使用[离线客户端](../../rental/adapters/offline.py)和规则管家。显式设置 RENTAL_MODEL_URL（完整的 HTTPS /chat/completions 地址，本机允许 HTTP）、RENTAL_MODEL_NAME 和 RENTAL_MODEL_KEY 后运行 `python -X utf8 -m rental find --live`。密钥只放运行环境。运行时将发送约束、模拟业务数据和工具上下文给配置的服务，可能产生费用。供应商须支持非流式响应、模型版本及输入输出 token 统计。若配置不完整会拒绝启动，调用异常会挂起，不自动切回离线模式。业务模型提出工具或结论，模型管家提交结构化的计划工具指令。指令被拒时可根据标准错误码修正一次。同步网络请求的总耗时还受底层网络调用影响。
 
 ## 怎样判定 Harness 做得好
 

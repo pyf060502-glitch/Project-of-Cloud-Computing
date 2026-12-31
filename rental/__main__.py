@@ -3,6 +3,8 @@
 import argparse
 import json
 import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 from .adapters.demo import load_demo
 
@@ -32,13 +34,68 @@ def show(report: dict) -> None:
           f"· 已记录 token {m['tokens']} · {m['elapsed_ms']} ms")
 
 
+def _work(args) -> int:
+    from .adapters.model_client import ChatClient
+    from .application import create_workflow
+
+    if (args.approve or args.deny or args.answer) and not args.resume:
+        raise ValueError("回复必须提供原会话 --resume")
+    # 自然语言输入可能触发追问。即使没有预先指定文件，也要能恢复会话。
+    path = args.db or "work.sqlite3"
+    with closing(sqlite3.connect(path)) as db:
+        workflow = create_workflow(db, args.query, session_id=args.resume, focus=args.focus,
+                                   withhold_cost=args.withhold_cost,
+                                   client=ChatClient.from_env() if args.live else None)
+        if args.approve or args.deny:
+            request, version, scope = args.approve or args.deny
+            workflow.decide_permission(request, bool(args.approve), version=int(version), scope_id=scope)
+        elif args.answer:
+            workflow.answer(*args.answer)
+        report = workflow.run()
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False))
+    else:
+        print(f"教学数据 · {report['mode']} · {report['status']} · 会话 {report['session_id']} · {path}")
+        if report["demo"]:
+            print("演示委托", report["goal"])
+        for step in report["trace"]:
+            print(f"{step['role']:12} {step['status']:10} {', '.join(step['calls'])} {step['error'] or ''}")
+        for key, fact in report["facts"].items():
+            cost = fact.get("monthly_fen")
+            monthly = "待核" if cost is None else f"{cost/100:.2f} 元"
+            print(f"{key} 通勤 {fact['commute_min']} 分钟，月总 {monthly}，租约 {fact['risk']}")
+        if report["status"] != "WAITING":
+            print("推荐房源", [r["listing_id"] for r in report["recommendations"]])
+        for note in report["limitations"]:
+            print(note)
+        for request in report["permissions"]:
+            print("待处理授权", json.dumps(request, ensure_ascii=False))
+        for qid, question in report["questions"].items():
+            print(qid, question)
+            print(f'python -m rental work --db "{path}" --resume {report["session_id"]}'
+                  f'{" --live" if args.live else ""} --answer {qid} "你的补充"')
+    return int(report["status"] in {"BLOCKED", "EXPIRED"})
+
+
 def main() -> int:
     from .application import EXAMPLE, create_harness
     from .store.runs import RunStore
 
     parser = argparse.ArgumentParser(description="教学租房 Harness")
     commands = parser.add_subparsers(dest="command")
-    find = commands.add_parser("find", help="在八套模拟房源中找房")
+    work = commands.add_parser("work", help="统一工作循环，支持任务授权、审批和恢复")
+    work.add_argument("query", nargs="?", help="原话直接交给管家。新建时省略则使用完整教学示例")
+    work.add_argument("--db", help="保存原话和会话的本地 SQLite 文件，默认为 work.sqlite3")
+    work.add_argument("--focus", help="仅评估指定教学房源")
+    work.add_argument("--withhold-cost", action="store_true", help="测试核费追加授权")
+    work.add_argument("--resume", metavar="SESSION")
+    work.add_argument("--json", action="store_true")
+    work.add_argument("--live", action="store_true", help="显式配置的模型，工具仍使用离线样例")
+    choice = work.add_mutually_exclusive_group()
+    for operation in ("--approve", "--deny"):
+        choice.add_argument(operation, nargs=3, metavar=("REQUEST", "VERSION", "SCOPE"))
+    choice.add_argument("--answer", nargs=2, metavar=("QUESTION", "TEXT"))
+    find = commands.add_parser("find", help="历史调度对照，先按固定格式解析条件")
     find.add_argument("query", nargs="?", default=EXAMPLE)
     find.add_argument("--contract", choices=["auto", "first", "late"], default="auto")
     find.add_argument("--strategy", choices=["dynamic", "round_robin"], default="dynamic")
@@ -47,6 +104,8 @@ def main() -> int:
     find.add_argument("--max-steps", type=int, default=20)
     find.add_argument("--max-tools", type=int, default=60)
     find.add_argument("--live", action="store_true", help="使用显式配置的模型，业务数据仍为模拟")
+    find.add_argument("--usage-log", type=Path, metavar="FILE",
+                      help="把本次模块使用日志另存为 UTF-8 JSONL，不覆盖现有文件")
     replay = commands.add_parser("replay", help="读取之前保存的结果，不执行工具")
     replay.add_argument("session")
     for sub in (find, replay):
@@ -57,21 +116,31 @@ def main() -> int:
         listings, leases, booking = load_demo()
         print(f"离线样例 {booking['dataset_version']} | 房源 {len(listings)} 套 | "
               f"租约 {len(leases)} 份 | 看房时段 {len(booking['slots'])} 个")
-        print("执行示例请运行 python -m rental find")
+        print("统一工作循环请运行 python -m rental work，离线对照请运行 python -m rental find")
         return 0
     try:
+        if args.command == "work":
+            return _work(args)
         if args.command == "find":
-            report = create_harness(args.query, contract=args.contract, raw=args.raw, live=args.live,
-                                    max_steps=args.max_steps, max_tools=args.max_tools,
-                                    exhaustive=args.all, strategy=args.strategy).run()
+            harness = create_harness(args.query, contract=args.contract, raw=args.raw, live=args.live,
+                                     max_steps=args.max_steps, max_tools=args.max_tools,
+                                     exhaustive=args.all, strategy=args.strategy)
+            if args.usage_log and args.db and Path(args.db).resolve() == args.usage_log.resolve():
+                parser.error("使用日志和 SQLite 报告需要不同的文件名")
+            with harness.host.usage.export(args.usage_log):
+                report = harness.run()
             if args.db:
                 with RunStore(args.db) as db:
                     db.save(report["session_id"], report)
         else:
             with RunStore(args.db) as db:
                 report = db.load(args.session)
-    except ValueError as exc:
+    except (PermissionError, ValueError) as exc:
         parser.error(str(exc))
+    except FileExistsError:
+        parser.error("使用日志已存在，请指定新的文件名")
+    except OSError:
+        parser.error("无法读取本地数据或写入使用日志，请检查目录和文件权限")
     except (KeyError, sqlite3.Error):
         parser.error("无法读取或写入该报告，请检查数据库路径和会话号")
     if args.json:

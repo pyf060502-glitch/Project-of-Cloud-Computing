@@ -21,10 +21,25 @@ _FILLER = re.compile(r"[,。、;!?]|[.](?![0-9])|你好|请|帮我|给我|我的
 _LABEL = dict(destination="工作地", monthly="月总支出", upfront="签约支出", commute="通勤时长", count="套数")
 
 
+def normalized_text(text: str) -> str:
+    """匹配时统一全半角、空白与千分位。会话另存用户原文。"""
+    source = re.sub(r"\s+", "", normalize("NFKC", text))
+    return re.sub(r"(?<=[0-9]),(?=[0-9]{3}(?![0-9]))", "", source)
+
+
+def field_rule(name: str) -> re.Pattern:
+    """提供单条条件的匹配规则，允许宿主只核对管家提议的值。"""
+    return _RULES[name]
+
+
+def quantity(raw: str) -> int:
+    number = raw.translate(_DIGITS)
+    return int(Decimal(number[:-1]) * 10000) if number.endswith("万") else int(number)
+
+
 def parse_query(text: str) -> dict:
     """缺省字段留给调用方。未识别的词可能是硬条件，不能跳过。"""
-    source = re.sub(r"\s+", "", normalize("NFKC", text))
-    source = re.sub(r"(?<=[0-9]),(?=[0-9]{3}(?![0-9]))", "", source)
+    source = normalized_text(text)
     if "月租" in source or "房租" in source:
         raise ValueError("月租与月总支出不同，请明确包含水电和通勤的每月总支出上限。")
     result = {}
@@ -39,8 +54,7 @@ def parse_query(text: str) -> dict:
                 continue
             value = match[1]
             if key != "destination":
-                raw = value.translate(_DIGITS)
-                value = int(Decimal(raw[:-1]) * 10000) if raw.endswith("万") else int(raw)
+                value = quantity(value)
                 if key == "count" and not value:
                     raise ValueError("找房套数必须大于零。")
             if key in result and result[key] != value:
