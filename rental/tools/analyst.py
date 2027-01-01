@@ -9,7 +9,7 @@ from rental.agents import Handlers
 from rental.schemas import Commute, Message, Record, ToolCall, ToolResponse
 from rental.tools.cost import CostTools, FeeReview
 from rental.tools.listings import QueryError, listing_detail
-from rental.tools.transit import TransitTools
+from rental.tools.transit import TransitTools, TripError
 
 
 class AnalystTools:
@@ -22,11 +22,13 @@ class AnalystTools:
         self.snapshot, self.clock = snapshot, clock
         scope = task.payload["input"]
         checks = scope["checks"]
-        self.transit = TransitTools(task, snapshot, network=network) if "TRIP" in checks else None
+        self.transit = TransitTools(task, snapshot, network=network, clock=clock) if "TRIP" in checks else None
         self.cost = None
         self.evidence = {}
         self.context: Record = {}
         if self.transit:
+            if "expires_at" in self.transit.network:
+                self.context["network_expires_at"] = self.transit.network["expires_at"]
             if self.transit.homes:
                 self.context["entrances"] = {k: v for k, v in self.transit.homes.items()
                                              if k in self.transit.places}
@@ -71,6 +73,9 @@ class AnalystTools:
     def _bill(self, call):
         # CostTools 初始化会复制票价表，须在执行账单前接入本次新查的票价。
         if self.transit:
+            if any(ref in self.transit._routes for day in call.args["travel_days"]
+                   for ref in (day["outbound_ref"], day["inbound_ref"])):
+                self.transit.ensure_current()
             self.cost.fares.update(self.transit.fares)
         response = self.cost.calculate_cost(call)
         if response.status == "ERROR":
@@ -94,7 +99,11 @@ class AnalystTools:
         if call.name == "get_listing":
             response = self._listing(call)
         elif call.name == "calculate_cost" and self.cost:
-            response = self._bill(call)
+            try:
+                response = self._bill(call)
+            except TripError as exc:
+                return ToolResponse(call_id=call.call_id, status="ERROR", data=None, evidence_refs=[],
+                                    error=dict(code=exc.code, retryable=False, message=str(exc)))
         elif self.transit and call.name in self.transit.handlers:
             response = self.transit.handle(call)
             if call.name == "route":

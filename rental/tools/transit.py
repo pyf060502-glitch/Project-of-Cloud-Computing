@@ -6,7 +6,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from heapq import heappop, heappush
 from math import ceil
-from typing import Optional
+from typing import Callable, Optional
 from uuid import uuid4
 
 from rental.adapters.demo import DESTINATION_ALIASES, DOCS, DemoSnapshot
@@ -31,6 +31,29 @@ def _minutes(start: datetime, end: datetime) -> int:
     return ceil((end - start).total_seconds() / 60)
 
 
+def selected_route(trip: dict) -> dict:
+    """仅偏好设施无法停留时，不能把失败的绕行方案拿去计费。"""
+    routes = trip["routes"]
+    if trip["state"] == "USABLE" and any(s["state"] != "OPEN" for s in trip["stops"]):
+        return routes["direct"]
+    return routes.get("via", routes["direct"])
+
+
+def breakdown(route: dict) -> dict:
+    """换乘步行归入步行，换乘等待归入候车。"""
+    legs = route["legs"]
+    rides = [leg for leg in legs if leg["mode"] != "WALK"]
+    parts = dict(walk=sum(l["duration_min"] for l in legs if l["mode"] == "WALK"),
+                 ride=sum(l["duration_min"] for l in rides),
+                 wait=sum(l["wait_min"] for l in legs),
+                 stay=sum(s["stay_min"] for s in route["stops"]))
+    total = _minutes(_time(route["depart_at"]), _time(route["arrive_at"]))
+    if total != route["duration_min"] or not legs or any(v < 0 for v in parts.values()):
+        raise ValueError("路线分段与总时长不一致")
+    # 秒级班次以首尾时差为准，逐段等待向上取整。
+    return dict(**parts, total=total, transfers=max(0, len(rides) - 1))
+
+
 class TripError(ValueError):
     def __init__(self, code: str, message: str):
         self.code = code
@@ -40,7 +63,8 @@ class TripError(ValueError):
 class TransitTools:
     """绑定一次已授权的调查。汇总票价和独立分段路网使用不同数据版本。"""
 
-    def __init__(self, task: Message, snapshot: DemoSnapshot, *, network: Optional[dict] = None):
+    def __init__(self, task: Message, snapshot: DemoSnapshot, *, network: Optional[dict] = None,
+                 clock: Optional[Callable[[], datetime]] = None):
         if (task.type != "TASK" or task.recipient != "Analyst"
                 or "TRIP" not in task.payload["input"]["checks"]):
             raise ValueError("需要含 TRIP 的 Analyst 任务")
@@ -50,6 +74,9 @@ class TransitTools:
         self.version = self.network["version"]
         self.zone = _time(self.network["observed_at"]).tzinfo
         self.day = self.network["service_date"]
+        self.clock = clock or (lambda: _time(self.task.at))
+        self._cache = {}
+        self._checked = {}
         self.ids = set(task.payload["input"]["listing_ids"])
         self.constraints = self.task.payload["constraints"]
         self.routine = self.constraints.get("routine", {})
@@ -77,7 +104,9 @@ class TransitTools:
 
     def resume_routes(self, previous: "TransitTools") -> list[dict]:
         """只恢复宿主再次授权的原始路线，不接受模型提交的分段或票价。"""
+        self.ensure_current()
         if (self.task.session_id != previous.task.session_id
+                or self.snapshot.source_version != previous.snapshot.source_version
                 or self.task.constraint_version != previous.task.constraint_version
                 or self.constraints != previous.constraints or self.network != previous.network):
             raise ValueError("不能跨会话、约束或路网复用分段")
@@ -95,12 +124,58 @@ class TransitTools:
                                  leg_refs=list(route["leg_refs"]), stops=deepcopy(route["stops"])))
         return restored
 
+    def ensure_current(self):
+        """固定教学快照按服务日验算。动态快照可另外声明带时区的 expires_at。"""
+        if "expires_at" in self.network:
+            try:
+                expires = _time(self.network["expires_at"])
+            except (AttributeError, TypeError, ValueError) as exc:
+                raise TripError("STALE_SOURCE", "无法核实快照有效期") from exc
+            now = self.clock()
+            observed = _time(self.network["observed_at"])
+            if (expires.utcoffset() is None or now.utcoffset() is None
+                    or observed.utcoffset() is None or not observed <= now < expires):
+                raise TripError("STALE_SOURCE", "路网或设施快照不在有效期内")
+
+    def round_trip(self, outbound_ref: str, returning: "TransitTools", inbound_ref: str) -> dict:
+        """配对同一需求版本下分别授权的两程 check_trip 记录。"""
+        self.ensure_current()
+        returning.ensure_current()
+        if (self.task.session_id != returning.task.session_id
+                or self.task.constraint_version != returning.task.constraint_version
+                or self.constraints.get("work") != returning.constraints.get("work")
+                or self.network != returning.network
+                or self.snapshot.source_version != returning.snapshot.source_version):
+            raise ValueError("往返必须属于同一会话、需求版本与数据快照")
+        out, back = self._checked.get(outbound_ref), returning._checked.get(inbound_ref)
+        if not out or not back:
+            return dict(state="UNKNOWN", missing_fields=[k for k, v in
+                        (("outbound", out), ("inbound", back)) if not v])
+        a, b = (selected_route(t) for t in (out, back))
+        if (out["listing_id"] != back["listing_id"] or a["destination"] != self.work
+                or b["origin"] != self.work or a["origin"] != b["destination"]
+                or _time(a["arrive_at"]) > _time(b["depart_at"])):
+            raise ValueError("往返方向、地点或时序不一致")
+        states = {out["state"], back["state"]}
+        state = next(k for k in ("UNUSABLE", "UNKNOWN", "CONDITIONAL", "USABLE") if k in states)
+        return dict(state=state, listing_id=out["listing_id"], outbound=breakdown(a),
+                    inbound=breakdown(b), trip_refs=[outbound_ref, inbound_ref],
+                    outbound_ref=a["route_ref"], inbound_ref=b["route_ref"],
+                    fare_fen=a["fare_fen"] + b["fare_fen"],
+                    missing_fields=sorted(set(out["missing_fields"] + back["missing_fields"])))
+
     def handle(self, call: ToolCall) -> ToolResponse:
         call.check_task(self.task)
         if call.name not in self._operations:
             raise ValueError("不是通勤工具")
         try:
-            data, status = self._operations[call.name](call.args)
+            if call.name != "lookup_commute":
+                self.ensure_current()
+            # 缓存仅限这个授权任务。复用分段和核验编号，每次调用仍记录独立回执。
+            key = (call.name, json.dumps(call.args, sort_keys=True))
+            if key not in self._cache:
+                self._cache[key] = self._operations[call.name](call.args)
+            data, status = deepcopy(self._cache[key])
         except TripError as exc:
             return ToolResponse(call_id=call.call_id, status="ERROR", data=None, evidence_refs=[],
                                 error=dict(code=exc.code, retryable=False, message=str(exc)))
@@ -119,7 +194,10 @@ class TransitTools:
         record = dict(call=call.model_dump(mode="json"), result=response.model_dump(mode="json"),
                       version=data.get("source_version", self.version))
         for key in refs:
-            self.evidence[key] = record
+            if key not in self.evidence:
+                self.evidence[key] = record
+        if "trip_ref" in data:
+            self._checked[data["trip_ref"]] = deepcopy(data)
         return response
 
     def _lookup(self, args: dict) -> tuple:
@@ -135,7 +213,8 @@ class TransitTools:
         row = self.snapshot.commutes.get((args["listing_id"], dest, args["period"]))
         if not row:
             raise TripError("MISSING_DATA", "该时段没有汇总数据，请查分段路线")
-        if row.source_version != self.snapshot.source_version:
+        if (row.source_version != self.snapshot.source_version or row.listing_id != args["listing_id"]
+                or row.destination != dest or row.period != args["period"]):
             raise TripError("STALE_SOURCE", "通勤汇总快照过期")
         self.fares[row.record_id] = row
         return row.model_dump(mode="json"), "PARTIAL" if row.missing_fields else "OK"
@@ -346,13 +425,19 @@ class TransitTools:
         if scope != expected or limit != work.get("commute_limit_min", limit):
             raise TripError("OUT_OF_SCOPE", "不能改写用户的时间限制")
         conflicts, unknown = [], []
+        needs = self.constraints.get("amenities", [])
+        optional = {n["category"] for n in needs if not n["required"]} - {
+            n["category"] for n in needs if n["required"]}
         for stop in stops:
+            if stop["category"] in optional and scope == "DIRECT" and all(
+                    s["category"] in optional for s in stops):
+                continue
             if stop["state"] == "UNKNOWN":
                 unknown.append(stop["poi_id"])
             elif stop["state"] != "OPEN":
                 conflicts.append(stop["poi_id"])
         amenities = []
-        for need in self.constraints.get("amenities", []):
+        for need in needs:
             matches = [s for s in stops if s["category"] == need["category"]
                        and s["stay_min"] >= need["stay_min"]]
             state = ("USABLE" if any(s["state"] == "OPEN" for s in matches)

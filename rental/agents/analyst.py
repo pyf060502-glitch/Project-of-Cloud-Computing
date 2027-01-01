@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Callable
 
 from rental.adapters.demo import COMMUTE_PERIOD
+from rental.tools.transit import breakdown, selected_route
 from rental.agents import Tools
 from rental.agents.model import ModelClient
 from rental.agents.runtime import BusinessAgent, _Blocked, _log, _utcnow
@@ -17,6 +18,8 @@ _INSTRUCTIONS = f"""
 仅 COST 时使用 context.fares，不重查通勤。按 context.fee_refs_by_listing 传入该房全部收费编号，
 没有费用编号也不能自行断言已完成审查。只引用工具账单，不改金额。暂算可建议 Auditor 复核。
 有作息或经停需求时按授权入口、时刻和方式查 route，结合 search_poi 核对类别与营业时间。
+去程从住宅到工作入口，返程反向。不同作息须分别授权，缺返程不得反推对称。
+沿途命中只作线索，按预计到店时刻和停留核验。软偏好失败时保留直达备选。
 错过末班或店铺关闭时尝试允许的替代方案，不把单次失败泛化。route.via 用入口和停留分钟，
 check_trip 用完整 direct 和可选 via 分段以及真实 stops，UNDECIDED 用 BOTH，歧义影响选择才追问。
 按房源选择有证据的方案，trip_ref 取 check_trip 的 trip_ref 或汇总 record_id，cost_ref 取账单。
@@ -137,7 +140,20 @@ def _assessment(task, key, observations, choice, now):
                 notes.append("当前方案冲突 " + "、".join(trip["conflicts"]))
             for need in trip["amenities"]:
                 notes.append(need["category"] + " " + need["state"])
-            selected = routes.get("via", routes["direct"])["route_ref"]
+            chosen = selected_route(trip)
+            parts = breakdown(chosen)
+            notes.append(f"步行{parts['walk']}、候车{parts['wait']}、乘车{parts['ride']}、"
+                         f"停留{parts['stay']}分钟，换乘{parts['transfers']}次，到达{chosen['arrive_at']}")
+            selected = chosen["route_ref"]
+            for other in trips.values():
+                if other is trip or "routes" not in other:
+                    continue
+                reverse = other["routes"]["direct"]
+                if (reverse["origin"], reverse["destination"]) == (chosen["destination"], chosen["origin"]):
+                    notes.append(f"反向直达 {other['commute_min']} 分钟，{other['state']}")
+                    gaps.update(other["missing_fields"])
+                    if other["state"] != "USABLE":
+                        gaps.add("reverse_trip." + other["state"])
         else:
             selected = ref
             limit = (task.constraints.work or {}).get("commute_limit_min")
@@ -157,7 +173,7 @@ def _assessment(task, key, observations, choice, now):
 
 class AnalystAgent(BusinessAgent):
     instructions = _INSTRUCTIONS
-    prompt_version = "analyst-1.0"
+    prompt_version = "analyst-1.1"
 
     def __init__(self, client: ModelClient, *, clock: Callable[[], datetime] = _utcnow,
                  record: Callable[[Record], None] = _log):

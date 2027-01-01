@@ -63,6 +63,28 @@ def _score(candidate, result, limits, preferences, facilities):
     return total
 
 
+def _matches_routine(trip, routine):
+    """兼容已由宿主核验的摘要。提供原始路线时复核时间、方式和用时。"""
+    if "routes" not in trip:
+        return True
+    try:
+        routes = trip["routes"]
+        for name, field in (("direct", "commute_min"), ("via", "via_min")):
+            if name == "via" and name not in routes and trip.get(field) is None:
+                continue
+            route = routes[name]
+            if (trip["destination"] not in (route["origin"], route["destination"])
+                    or route["source_version"] != trip["source_version"]
+                    or route["duration_min"] != trip[field] or not route["legs"]
+                    or datetime.fromisoformat(route["depart_at"].replace("Z", "+00:00"))
+                    != datetime.fromisoformat(routine["depart_at"].replace("Z", "+00:00"))
+                    or any(l["mode"] not in routine["modes"] for l in route["legs"])):
+                return False
+        return True
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def _travel(candidate, constraints, rejected, pending):
     work = constraints.work or {}
     dest = work.get("destination")
@@ -73,6 +95,9 @@ def _travel(candidate, constraints, rejected, pending):
         pending.append("缺少通勤目的地")
     if not candidate.trips and constraints.routine:
         pending.append("分时出行需要分段路线核验")
+    if candidate.commutes and not any(c.symmetric for c in candidate.commutes):
+        if not {"OUTBOUND", "INBOUND"} <= {c.direction for c in candidate.commutes}:
+            pending.append("非对称通勤缺少去程或返程证据")
     for row in candidate.commutes:
         if row.destination != dest or row.missing_fields:
             pending.append("通勤目的地不匹配或缺少用时、票价")
@@ -82,6 +107,9 @@ def _travel(candidate, constraints, rejected, pending):
         if (trip.get("destination") != dest or trip.get("listing_id") != candidate.listing.listing_id
                 or trip.get("source_version") != candidate.listing.source_version):
             pending.append("分段路线与目的地、房源或快照不匹配")
+            continue
+        if constraints.routine and not _matches_routine(trip, constraints.routine):
+            pending.append("分段时间、方式或用时与当前作息不符")
             continue
         if trip.get("state") == "UNUSABLE":
             rejected.append("指定行程不可行：" + "、".join(trip.get("conflicts", [])))

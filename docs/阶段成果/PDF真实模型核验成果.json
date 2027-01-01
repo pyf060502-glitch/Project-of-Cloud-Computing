@@ -1,0 +1,428 @@
+{
+  "status": "COMPLETE",
+  "listing_id": "H05",
+  "flow": "find",
+  "changes": [
+    {
+      "listing_id": "H05",
+      "before_fen": null,
+      "after_fen": 301200,
+      "basis": "PROVISIONAL",
+      "previous_ref": null,
+      "cost_ref": "E-COST-001"
+    },
+    {
+      "listing_id": "H05",
+      "before_fen": 301200,
+      "after_fen": 323200,
+      "basis": "REVIEWED",
+      "previous_ref": "E-COST-001",
+      "cost_ref": "E-COST-002"
+    }
+  ],
+  "budget": {
+    "monthly": {
+      "status": "OVER",
+      "limit_fen": 320000,
+      "margin_fen": -3200
+    },
+    "upfront": {
+      "status": "WITHIN",
+      "limit_fen": 1000000,
+      "margin_fen": 418000
+    }
+  },
+  "verdict": "CLEAR",
+  "evidence": [
+    {
+      "ref": "E-003",
+      "locator": "1",
+      "semantic": null
+    },
+    {
+      "ref": "E-004",
+      "locator": "补充1",
+      "semantic": null
+    },
+    {
+      "ref": "E-005",
+      "locator": "补充2",
+      "semantic": null
+    },
+    {
+      "ref": "E-006",
+      "locator": "补充3",
+      "semantic": null
+    },
+    {
+      "ref": "E-007",
+      "locator": "补充4",
+      "semantic": null
+    },
+    {
+      "ref": "E-008",
+      "locator": "补充5",
+      "semantic": null
+    },
+    {
+      "ref": "E-009",
+      "locator": "补充6",
+      "semantic": null
+    },
+    {
+      "ref": "E-010",
+      "locator": "补充7",
+      "semantic": null
+    },
+    {
+      "ref": "E-011",
+      "locator": "补充8",
+      "semantic": null
+    },
+    {
+      "ref": "E-012",
+      "locator": "补充9",
+      "semantic": null
+    },
+    {
+      "ref": "E-013",
+      "locator": "补充10",
+      "semantic": null
+    },
+    {
+      "ref": "E-014",
+      "locator": "补充11",
+      "semantic": null
+    },
+    {
+      "ref": "E-015",
+      "locator": "补充12",
+      "semantic": null
+    },
+    {
+      "ref": "E-016",
+      "locator": "补充13",
+      "semantic": null
+    },
+    {
+      "ref": "E-017",
+      "locator": "补充14",
+      "semantic": null
+    },
+    {
+      "ref": "E-018",
+      "locator": "补充15",
+      "semantic": null
+    },
+    {
+      "ref": "E-019",
+      "locator": "补充16",
+      "semantic": null
+    },
+    {
+      "ref": "E-020",
+      "locator": "补充17",
+      "semantic": null
+    },
+    {
+      "ref": "E-021",
+      "locator": "补充18",
+      "semantic": null
+    },
+    {
+      "ref": "E-022",
+      "locator": "补充19",
+      "semantic": null
+    },
+    {
+      "ref": "E-023",
+      "locator": "补充20",
+      "semantic": null
+    },
+    {
+      "ref": "E-024",
+      "locator": "补充21",
+      "semantic": null
+    },
+    {
+      "ref": "E-025",
+      "locator": "补充22",
+      "semantic": null
+    },
+    {
+      "ref": "E-026",
+      "locator": "补充23",
+      "semantic": null
+    },
+    {
+      "ref": "E-027",
+      "locator": "补充24",
+      "semantic": null
+    },
+    {
+      "ref": "E-028",
+      "locator": "补充25",
+      "semantic": null
+    },
+    {
+      "ref": "E-029",
+      "locator": "补充26",
+      "semantic": null
+    },
+    {
+      "ref": "E-030",
+      "locator": "补充27",
+      "semantic": null
+    },
+    {
+      "ref": "E-031",
+      "locator": "补充28",
+      "semantic": null
+    },
+    {
+      "ref": "E-032",
+      "locator": "补充29",
+      "semantic": null
+    },
+    {
+      "ref": "E-033",
+      "locator": "补充30",
+      "semantic": null
+    },
+    {
+      "ref": "E-034",
+      "locator": "补充31",
+      "semantic": null
+    },
+    {
+      "ref": "E-035",
+      "locator": "补充32",
+      "semantic": null
+    },
+    {
+      "ref": "E-036",
+      "locator": "补充33",
+      "semantic": null
+    },
+    {
+      "ref": "E-037",
+      "locator": "补充34",
+      "semantic": null
+    },
+    {
+      "ref": "E-038",
+      "locator": "补充35",
+      "semantic": null
+    },
+    {
+      "ref": "E-039",
+      "locator": "补充36",
+      "semantic": null
+    },
+    {
+      "ref": "E-040",
+      "locator": "补充37",
+      "semantic": null
+    },
+    {
+      "ref": "E-041",
+      "locator": "补充38",
+      "semantic": null
+    },
+    {
+      "ref": "E-042",
+      "locator": "补充39",
+      "semantic": null
+    },
+    {
+      "ref": "E-043",
+      "locator": "补充40",
+      "semantic": null
+    },
+    {
+      "ref": "E-044",
+      "locator": "补充41",
+      "semantic": null
+    },
+    {
+      "ref": "E-045",
+      "locator": "补充42",
+      "semantic": null
+    },
+    {
+      "ref": "E-046",
+      "locator": "补充43",
+      "semantic": null
+    },
+    {
+      "ref": "E-047",
+      "locator": "补充44",
+      "semantic": null
+    },
+    {
+      "ref": "E-048",
+      "locator": "补充45",
+      "semantic": null
+    },
+    {
+      "ref": "E-049",
+      "locator": "补充46",
+      "semantic": {
+        "issue": null,
+        "spans": [
+          {
+            "start": 0,
+            "end": 18,
+            "kind": "INTERNET",
+            "period": "MONTHLY",
+            "timing": "SIGNING",
+            "amount_fen": 22000,
+            "rate_bps": null
+          }
+        ]
+      }
+    },
+    {
+      "ref": "E-050",
+      "locator": "补充47",
+      "semantic": null
+    },
+    {
+      "ref": "E-051",
+      "locator": "补充48",
+      "semantic": null
+    },
+    {
+      "ref": "E-052",
+      "locator": "补充49",
+      "semantic": null
+    }
+  ],
+  "risk_eval": {
+    "state": "VERIFIED",
+    "evidence_refs": [
+      "E-003",
+      "E-004",
+      "E-005",
+      "E-006",
+      "E-007",
+      "E-008",
+      "E-009",
+      "E-010",
+      "E-011",
+      "E-012",
+      "E-013",
+      "E-014",
+      "E-015",
+      "E-016",
+      "E-017",
+      "E-018",
+      "E-019",
+      "E-020",
+      "E-021",
+      "E-022",
+      "E-023",
+      "E-024",
+      "E-025",
+      "E-026",
+      "E-027",
+      "E-028",
+      "E-029",
+      "E-030",
+      "E-031",
+      "E-032",
+      "E-033",
+      "E-034",
+      "E-035",
+      "E-036",
+      "E-037",
+      "E-038",
+      "E-039",
+      "E-040",
+      "E-041",
+      "E-042",
+      "E-043",
+      "E-044",
+      "E-045",
+      "E-046",
+      "E-047",
+      "E-048",
+      "E-049",
+      "E-050",
+      "E-051",
+      "E-052"
+    ],
+    "reason": null
+  },
+  "rule_ids": [
+    "R04"
+  ],
+  "missing": [],
+  "fees": [
+    {
+      "fee_id": "F-053",
+      "kind": "INTERNET",
+      "amount_fen": 22000,
+      "rate_bps": null,
+      "period": "MONTHLY",
+      "due_at_signing": true,
+      "evidence_refs": [
+        "E-049"
+      ]
+    }
+  ],
+  "monthly_fen": 323200,
+  "upfront_fen": 582000,
+  "recommendations": [
+    "H07",
+    "H08"
+  ],
+  "questions": [],
+  "extraction": {
+    "model": "ecnu-plus",
+    "calls": 1,
+    "input_tokens": 570,
+    "output_tokens": 53,
+    "stopped": false
+  },
+  "documents": [
+    {
+      "id": "D0",
+      "name": "01-房屋租赁合同.pdf",
+      "version": "6482fa0b949f3ec4988eadfcaf2137ca424417a44d0f682e99c82ba24ec9c8c5",
+      "ocr_candidates": [],
+      "pages": 4
+    },
+    {
+      "id": "D1",
+      "name": "02-收费明细表.pdf",
+      "version": "f087e3bbe78df988f301c45039b170307f3f1219c1365ceeb30fa0bdae34bff5",
+      "ocr_candidates": [],
+      "pages": 1
+    },
+    {
+      "id": "D2",
+      "name": "03-居住服务补充协议.pdf",
+      "version": "c22e6071ad348328b5e4f3eb619e0209c1f19c90fa25085bea1e9e587a58c833",
+      "ocr_candidates": [],
+      "pages": 1
+    }
+  ],
+  "sections": [
+    {
+      "document": "D2",
+      "version": "c22e6071ad348328b5e4f3eb619e0209c1f19c90fa25085bea1e9e587a58c833",
+      "article": "第二条",
+      "locator": "补充46",
+      "spans": [
+        {
+          "page": 1,
+          "start": 184,
+          "end": 203,
+          "quote": "签约时乙方须每月支付宽带费贰佰贰拾元。"
+        }
+      ],
+      "evidence_ref": "E-049"
+    }
+  ]
+}

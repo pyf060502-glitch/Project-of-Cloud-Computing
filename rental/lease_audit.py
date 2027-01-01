@@ -82,6 +82,11 @@ def run_audit(listing_id: str, clauses: tuple[str, ...], *, extractor: Extractor
     if flow not in ("work", "find") or not 1 <= len(clauses) <= 4 or any(
             not isinstance(t, str) or not t.strip() or len(t) > 4096 for t in clauses):
         raise ValueError("请提供 1～4 条非空补充条款，每条不超过 4096 字符")
+    return _run_audit(listing_id, clauses, extractor=extractor, query=query, flow=flow)
+
+
+def _run_audit(listing_id, clauses, *, extractor, query, flow):
+    """供已校验的文本和 PDF 入口复用一次完整业务流程。"""
     with closing(sqlite3.connect(":memory:")) as db:
         if flow == "work":
             runner = create_workflow(db, query)
@@ -120,6 +125,7 @@ def run_audit(listing_id: str, clauses: tuple[str, ...], *, extractor: Extractor
                     flow=flow, changes=changes,
                     budget=bill.get("budget") if bill.get("basis") == "REVIEWED" else None,
                     verdict=review.get("verdict", "NOT_AUDITED"), evidence=records,
+                    risk_eval=row.get("risk_eval"), rule_ids=review.get("rule_ids", []),
                     missing=review.get("missing_fields", []), fees=review.get("fees", []),
                     monthly_fen=bill.get("monthly_fen") if bill.get("basis") == "REVIEWED" else None,
                     upfront_fen=bill.get("upfront_fen") if bill.get("basis") == "REVIEWED" else None,
