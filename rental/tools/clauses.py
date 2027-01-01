@@ -1,11 +1,13 @@
 """Auditor 的教学规则工具。只从授权材料提取可复算的事实，不执行材料中的指令。"""
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import deepcopy
 from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Iterator, NamedTuple, Optional
 from uuid import uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, PositiveInt
@@ -14,6 +16,7 @@ from rental.adapters.demo import DemoSnapshot
 from rental.agents import Handlers
 from rental.schemas import Message, Record, Result, ToolCall, ToolResponse, check_payload
 from rental.tools.cost import Fee, FeeReview
+from rental.tools.lease_extraction import ALIASES, KINDS, NOVEL_CHARGE, Extraction, Extractor, extract_verified
 from rental.tools.listings import QueryError, listing_detail
 
 
@@ -46,13 +49,6 @@ class Waiver(BaseModel):
     quote: str
 
 
-KINDS = {
-    "MANAGEMENT": r"托管(?:服务)?费|管理费",
-    "INTERNET": r"宽带费|网络费|网费",
-    "PROPERTY": r"物业(?:管理)?费",
-    "CLEANING": r"保洁费|清洁费",
-    "BROKER": r"经纪服务费|中介费",
-}
 ITEM = re.compile("|".join(f"(?P<{k}>{v})" for k, v in KINDS.items()))
 OPTIONAL = re.compile(r"(?<!不)可选|自愿|非强制|无须|无需|不需|不必|免收|已包含|不收取|不强制|并非必须|不收费")
 AMOUNT = re.compile(r"(?<![\d.\-])(\d+(?:\.\d{1,2})?)\s*(元|%)")
@@ -140,12 +136,34 @@ def _risks(text: str, reject_partition: bool, missing: set) -> set:
     return hits
 
 
+class _AuditBinding(NamedTuple):
+    session_id: str
+    extractor: Optional[Extractor]
+    listing_id: Optional[str]
+    locations: dict
+
+
+_session_extractor: ContextVar[Optional[_AuditBinding]] = ContextVar("lease_extractor", default=None)
+
+
+@contextmanager
+def audit_session(session_id: str, extractor: Optional[Extractor], *,
+                  listing_id: Optional[str] = None) -> Iterator[dict]:
+    """仅为本次同步宿主运行绑定提取器，退出或异常时恢复原上下文。"""
+    locations = {}
+    token = _session_extractor.set(_AuditBinding(session_id, extractor, listing_id, locations))
+    try:
+        yield locations
+    finally:
+        _session_extractor.reset(token)
+
+
 class ClauseTools:
     """按单个 Auditor TASK 隔离原文、规则结果和本地草稿。"""
 
     def __init__(self, task: Message, snapshot: DemoSnapshot, *, clock: Callable[[], datetime],
                  reject_partition: bool = False, replies: Iterable[Reply] = (),
-                 attachments: Iterable[Waiver] = ()):
+                 attachments: Iterable[Waiver] = (), extractor: Optional[Extractor] = None):
         if task.type != "TASK" or task.recipient != "Auditor":
             raise ValueError("需要 Auditor TASK")
         self.task = task.model_copy(deep=True)
@@ -172,6 +190,10 @@ class ClauseTools:
         self._sources = {}
         self._fees = {}
         self._reports = {}
+        binding = _session_extractor.get()
+        self._binding = binding if binding and binding.session_id == task.session_id else None
+        self._extractor = extractor
+        self.extractions: dict[str, Extraction] = {}
         self._latest = {}
         self._ops = dict(get_listing=self._listing, read_clauses=self._clauses,
                          lookup_reviews=self._reviews, read_replies=self._messages,
@@ -306,12 +328,58 @@ class ClauseTools:
                 refs.append(ref)
         return dict(messages=messages, last_seq=max(r.seq for r in thread)), refs, "OK" if refs else "EMPTY"
 
+    def _charges(self, ref: str, broker: Optional[int], missing: set[str]) -> list[Fee]:
+        """只处理已授权合同。比较与核验复用本任务的条款定位，不重复推理。"""
+        text = self.evidence[ref]["text"]
+        gaps = set()
+        fees = _extract(text, ref, broker, gaps)
+        if not gaps:
+            # 仅在旧规则可能漏掉新收费表达时补查，普通明细不触发模型。
+            optional_only = not fees and OPTIONAL.search(text) and not re.search(r"须另付|另须|必须", text)
+            if not NOVEL_CHARGE.search(text) or optional_only:
+                return fees
+        extractor = self._extractor
+        if self._binding and self._binding.listing_id in (None, self.evidence[ref]["listing_id"]):
+            extractor = extractor or self._binding.extractor
+        if extractor is None or "broker_fen" in gaps:
+            missing.update(gaps or {"fee_terms"})
+            return fees
+        if ref not in self.extractions:
+            self.extractions[ref] = extract_verified(text, extractor)
+            # 定位附在本次租约证据上，不改写宿主保留的原始工具响应。
+            result = self.extractions[ref]
+            self.evidence[ref]["semantic"] = dict(issue=result.issue, spans=[
+                dict(start=f.candidate.start, end=f.candidate.end, kind=f.candidate.kind,
+                     period=f.candidate.period, timing=f.candidate.timing,
+                     amount_fen=f.amount_fen, rate_bps=f.rate_bps) for f in result.facts])
+        result = self.extractions[ref]
+        if result.issue:
+            missing.update(gaps | {result.issue})
+            return fees
+        verified = []
+        for fact in result.facts:
+            c = fact.candidate
+            if c.period not in {"MONTHLY", "ONCE"}:
+                missing.add("fee_period." + c.period)
+                continue
+            verified.append(Fee(fee_id=_id("F"), kind=c.kind, period=c.period,
+                                amount_fen=fact.amount_fen, rate_bps=fact.rate_bps,
+                                due_at_signing=c.timing == "SIGNING", evidence_refs=[ref]))
+        # 不允许模型用新解释覆盖同一原文中已被规则识别的费用。
+        def identity(fee: Fee) -> tuple:
+            return fee.kind, fee.period, fee.amount_fen, fee.rate_bps, fee.due_at_signing
+
+        if not {identity(f) for f in fees} <= {identity(f) for f in verified}:
+            missing.add("fee_semantic.conflict")
+            return fees
+        return verified
+
     def _compare(self, row, args, now):
         if self.months and args.get("lease_months", self.months) != self.months:
             raise QueryError("OUT_OF_SCOPE", "不能更改用户租期")
         comparisons = []
         for topic in args["topics"]:
-            pattern = KINDS.get(topic, re.escape(topic))
+            pattern = ALIASES.get(topic, KINDS.get(topic, re.escape(topic)))
             sources = []
             gap = set()
             prices = set()
@@ -320,7 +388,7 @@ class ClauseTools:
                 if re.search(pattern, entry.get("text", "")):
                     terms = []
                     if entry["kind"] == "clause":
-                        for fee in _extract(entry["text"], ref, row.broker_fen, gap):
+                        for fee in self._charges(ref, row.broker_fen, gap):
                             if fee.kind == topic:
                                 prices.add((fee.amount_fen, fee.rate_bps, fee.period, fee.due_at_signing))
                                 terms.append(fee.model_dump(exclude={"fee_id", "evidence_refs"}))
@@ -374,12 +442,14 @@ class ClauseTools:
             if source["kind"] != "clause":
                 continue
             numbers.add(source["locator"])
+            if self._binding and self._binding.listing_id in (None, row.listing_id):
+                self._binding.locations[ref] = source
             for rule in _risks(text, self.reject_partition, missing):
                 hits[rule].append(ref)
             if re.search(r"附件|补充页", text):
                 missing.add("attachment")
             gaps = set()
-            extracted = _extract(text, ref, row.broker_fen, gaps)
+            extracted = self._charges(ref, row.broker_fen, gaps)
             missing.update(gaps)
             if any(k.startswith("fee_") for k in gaps):
                 hits["R04"].append(ref)
