@@ -151,6 +151,17 @@ class CostTests(unittest.TestCase):
         result = self.invoke(self.tools(days=0), travel_days=[])
         self.assertEqual(result.data["items_fen"]["transit"], 0)
 
+    def test_unbalanced_days_and_invalid_evidence_never_produce_totals(self):
+        for days, ref, code in ((21, "E-H03-T", "INVALID_DAYS"),
+                                (23, "E-H03-T", "INVALID_DAYS"),
+                                (22, "unregistered", "OUT_OF_SCOPE")):
+            with self.subTest(days=days, ref=ref):
+                groups = [dict(days=days, outbound_ref="E-H03-T", inbound_ref=ref)]
+                result = self.invoke(self.tools(), travel_days=groups)
+                self.assertEqual(result.status, "ERROR")
+                self.assertEqual(result.error["code"], code)
+                self.assertFalse(result.data)
+
     def test_missing_or_wrong_fare(self):
         fare = self.fare.model_copy(update={"fare_fen": None})
         result = self.invoke(self.tools(fares={"E-H03-T": fare}))

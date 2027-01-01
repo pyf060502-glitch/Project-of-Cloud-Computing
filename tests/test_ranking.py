@@ -1,6 +1,8 @@
 """用实际工具生成八套房的排序输入，验收答案只在测试中出现。"""
 
+import random
 import unittest
+from dataclasses import replace
 from datetime import datetime
 from uuid import uuid4
 
@@ -10,6 +12,8 @@ from rental.schemas import Constraints, Message, RankingCandidate, RankingClaim,
 from rental.tools.clauses import ClauseTools
 from rental.tools.cost import CostTools
 from rental.tools.transit import TransitTools
+from rental.tools.listings import ScoutTools, demo_ads
+import test_listings as scout
 
 NOW = datetime.fromisoformat("2027-01-08T18:01:00+08:00")
 SESSION = "ranking"
@@ -77,12 +81,80 @@ def rank(rows, constraints=BASE, version=1, **kwargs):
                            constraint_version=version, now=NOW, **kwargs)
 
 
+def shuffled_snapshot(source, size, seed):
+    """生成新挂牌并同步重建房号、合同和票价关联，返回原型映射供断言使用。"""
+    rng = random.Random(seed)
+    ids = [f"R{n}" for n in rng.sample(range(10000, 99999), size)]
+    templates = sorted(source.listings)
+    pairs = [(key, templates[i % len(templates)]) for i, key in enumerate(ids)]
+    rng.shuffle(pairs)
+    listings, leases, commutes, raw = {}, {}, {}, {}
+    for index, (key, old) in enumerate(pairs, 2):
+        identity = dict(listing_id=key, lease_id=f"L-{key}")
+        listings[key] = source.listings[old].model_copy(update=dict(identity, source_row=index))
+        leases[key] = source.leases[old].model_copy(update=identity)
+        raw[key] = dict(source.raw_rows[old], **identity)
+        for (owner, dest, period), fare in source.commutes.items():
+            if owner == old:
+                commutes[key, dest, period] = fare.model_copy(update=dict(
+                    listing_id=key, record_id=f"{key}:{dest}:{period}"))
+    return replace(source, listings=listings, leases=leases, commutes=commutes,
+                   raw_rows=raw, reviews={}), dict(pairs)
+
+
 class RankingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.snapshot = load_snapshot()
         cls.rows = evaluate(cls.snapshot, BASE, 1)
         cls.best = cls.rows["H07"]
+
+    def test_random_ids_and_non_demo_sizes(self):
+        def outcomes(result):
+            return {item["listing_id"]: (group, item.get("score"), item.get("monthly_fen"),
+                                         item.get("upfront_fen"), item.get("commute_min"))
+                    for group in ("items", "excluded", "pending") for item in result[group]}
+
+        expected = outcomes(rank(self.rows.values()))
+        for size in (1, 5, 13, 53):
+            for seed in (17, 109):
+                with self.subTest(size=size, seed=seed):
+                    snapshot, originals = shuffled_snapshot(self.snapshot, size, seed)
+                    rows = {}
+                    tools = ScoutTools(scout.task(), demo_ads(snapshot), clock=lambda: NOW)
+                    params = scout.search(limit=5)
+                    # 用真实检索页驱动核验，限制页数以便发现游标循环。
+                    for _ in range((size + 4) // 5):
+                        page = scout.call(tools, "search_listings", **params)
+                        ids = scout.ids(page)
+                        self.assertEqual(len(set(ids)), len(ids))
+                        self.assertTrue(set(ids).isdisjoint(rows))
+                        batch = replace(snapshot, listings={k: snapshot.listings[k] for k in ids})
+                        rows.update(evaluate(batch, BASE, 1))
+                        if not page.data["next_cursor"]:
+                            break
+                        params["cursor"] = page.data["next_cursor"]
+                    self.assertFalse(page.data["next_cursor"])
+                    result = rank(rows.values())
+                    self.assertEqual(outcomes(result), {k: expected[v] for k, v in originals.items()})
+                    items = result["items"]
+                    keys = [(-r["score"], r["monthly_fen"], r["commute_min"], r["listing_id"])
+                            for r in items]
+                    self.assertEqual(keys, sorted(keys))
+                    self.assertEqual(items, rank(reversed(list(rows.values())))["items"])
+
+    def test_invalid_inputs_cannot_inflate_scores(self):
+        row = self.best
+        for field, value in (("monthly_fen", True), ("items_fen", []),
+                             ("applied_fee_ids", [{}]), ("upfront_fen", 536000.0)):
+            with self.subTest(field=field):
+                invalid = row.model_copy(update=dict(bill={**row.bill, field: value}))
+                result = rank([invalid, self.rows["H05"]])
+                self.assertEqual([item["listing_id"] for item in result["items"]], ["H05"])
+                self.assertEqual([item["listing_id"] for item in result["pending"]], ["H07"])
+        for weight in (True, 0, -1, float("nan")):
+            with self.subTest(weight=weight), self.assertRaises(ValueError):
+                rank([row], preference_weights={"lift": weight, "kitchen": 1})
 
     def test_two_destinations(self):
         changed = dict(BASE, work=dict(BASE["work"], destination="望京"),

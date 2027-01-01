@@ -162,11 +162,13 @@ python -X utf8 -B scripts/update_readme_tree.py --check
 ~~~text
 tests/
 ├── mock_model_client.py       # 按脚本返回模型回复或模拟异常
+├── repro_p0_01.py             # B 的独立修复验收
 ├── test_agent_loop.py         # 只用本地替身检验四个角色共用的队列、暂停、恢复与独立预算
 ├── test_agent_runtime.py      # 单次派发的工具批次、格式修复和预算
 ├── test_analyst.py            # 通勤、周边核验与费用复算
 ├── test_auditor.py            # 合同取证、阻断、草稿和费用交接
 ├── test_business_loop.py      # 三个业务角色的离线联合验收
+├── test_business_safety.py    # A 提供的需求与收费验收向量
 ├── test_clauses.py            # 条款收费、否定语义和重复收费
 ├── test_contracts.py          # 角色消息、权限和工具绑定的兼容性
 ├── test_cost.py               # 月总、签约支出、舍入和减免
@@ -224,6 +226,6 @@ docs/
 
 </details>
 
-<!-- code-tree:sha256 33859fd9dd9baec8c32b3035719cabbc6135d717e2faa5d3c3fb232770ed462e -->
+<!-- code-tree:sha256 0548a0fbffbb9f3cc627d3cbfd631079fac79b635f146329fab80d0e47eb9b02 -->
 
 <!-- code-tree:end -->

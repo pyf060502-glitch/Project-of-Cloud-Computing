@@ -143,6 +143,46 @@ class LeaseTests(unittest.TestCase):
                 data = self.check().data
                 self.assertEqual((data["verdict"], data["rule_ids"]), (verdict, ids))
 
+    def test_ambiguous_charges_never_issue_fee_review(self):
+        for text in (
+            "签约时一次性支付清洁费壹仟贰佰元。",
+            "签约时每季度缴纳物业费300元。",
+            "每年签约时一次性支付网络费1200元。",
+            "签约时每月支付管理费8%。",
+            "签约时每月物业费100至200元。",
+            "签约时每月宽带费99.999元。",
+            "签约时每月宽带费−50元。",
+            "签约时每月宽带费- 50元。",
+            "签约时每月宽带费1，200元。",
+            "签约时每月物业费100元或200元。",
+            "签约时每月物业费及宽带费共120元。",
+            "签约时每月物业费100元但可申请减免。",
+            "签约时每月支付宽带费100元，学生可申请减免。",
+            "签约时每月按月租金的－8%支付管理费。",
+        ):
+            with self.subTest(text=text):
+                self.build(texts=[text])
+                data = self.check().data
+                self.assertEqual(data["verdict"], "UNKNOWN")
+                self.assertFalse(data["fees"])
+                with self.assertRaises(ValueError):
+                    self.review(data)
+
+    def test_fee_changes_cross_budget_without_double_charge(self):
+        for amount, margin in (("87.99", 1), ("88", 0), ("88.01", -1)):
+            charge = f"签约时每月支付宽带费{amount}元。"
+            for copies in (1, 2):
+                with self.subTest(amount=amount, copies=copies):
+                    self.build(texts=[charge] * copies)
+                    review = self.review(self.check().data)
+                    self.assertEqual(len(review.fees), 1)
+                    self.assertEqual(len(review.fees[0].evidence_refs), copies)
+                    bill = self.bill(review)
+                    self.assertEqual(bill["monthly_fen"], 320000 - margin)
+                    self.assertEqual(bill["upfront_fen"], 588800 - margin)
+                    self.assertEqual(bill["budget"]["monthly"]["margin_fen"], margin)
+                    self.assertEqual(bill["budget"]["monthly"]["status"] == "WITHIN", margin >= 0)
+
     def test_duplicate_and_conflicting_amounts(self):
         charge = "签约时一次性支付清洁费35.50元。"
         self.build(texts=[charge, charge])

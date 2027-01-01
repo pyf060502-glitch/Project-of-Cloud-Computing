@@ -87,7 +87,9 @@ def _extract(text: str, ref: str, broker: Optional[int], missing: set) -> list[F
         if later:
             signing = False
         if (len(items) != 1 or len(amounts) != 1 or monthly == once or not (signing or later)
-                or re.search(r"\d+\s*[-~至]\s*\d+|每年|每季|每人|每天", piece)
+                # 不可将负号后的数字当作正收费，减免后的净额也需要核实。
+                or re.search(r"[-−－]\s*\d+(?:\.\d+)?\s*[元%]|\d+\s*[~至]\s*\d+|每年|每季|每人|每天", piece)
+                or "减免" in text
                 or re.search(r"先收再退|先付后返|阶梯|分段|视情况|起步|最低|最高|优惠|可以免|约为|至多", text)):
             missing.add("fee_terms." + kind)
             continue
