@@ -71,6 +71,16 @@ class LifeFitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             am.round_trip(out, pm, back)
 
+    def test_unverified_return_is_not_billable(self):
+        am = self.tools(AM)
+        pm = self.tools(amenities=[dict(category="药店", required=True, stay_min=5)])
+        out = checked(am, origin="LB-S", destination="OFFICE-E", depart_at=AM)
+        result = am.round_trip(out["trip_ref"], pm, checked(pm)["trip_ref"])
+        self.assertEqual(result["state"], "UNKNOWN")
+        self.assertIn("药店", result["missing_fields"])
+        for key in ("fare_fen", "outbound_ref", "inbound_ref"):
+            self.assertNotIn(key, result)
+
     def test_failed_transfer_does_not_remove_alternative(self):
         result = route(self.tools(), "LA-S").data
         self.assertEqual(result["failures"][0]["reason"], "MISSED_LAST")

@@ -6,6 +6,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 import re
+from unicodedata import normalize
 import subprocess
 import sys
 from typing import Protocol
@@ -64,7 +65,7 @@ def _sections(pages, doc, issues, ocr, data):
                     doc["ocr_candidates"].append(dict(page=n, text=guess, confidence=confidence))
                 except Exception:
                     issues.add(loc + ":ocr_failed")
-        if "\ufffd" in text or INJECTION.search(re.sub(r"\s+", "", text)):
+        if "\ufffd" in text or INJECTION.search("".join(normalize("NFKC", text).split())):
             issues.add(loc + ":unsafe_text")
         for line in re.finditer(r"[^\r\n]+", text):
             raw = line[0].strip()

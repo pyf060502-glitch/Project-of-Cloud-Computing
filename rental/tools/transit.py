@@ -158,11 +158,13 @@ class TransitTools:
             raise ValueError("往返方向、地点或时序不一致")
         states = {out["state"], back["state"]}
         state = next(k for k in ("UNUSABLE", "UNKNOWN", "CONDITIONAL", "USABLE") if k in states)
-        return dict(state=state, listing_id=out["listing_id"], outbound=breakdown(a),
-                    inbound=breakdown(b), trip_refs=[outbound_ref, inbound_ref],
-                    outbound_ref=a["route_ref"], inbound_ref=b["route_ref"],
-                    fare_fen=a["fare_fen"] + b["fare_fen"],
-                    missing_fields=sorted(set(out["missing_fields"] + back["missing_fields"])))
+        result = dict(state=state, listing_id=out["listing_id"], outbound=breakdown(a),
+                      inbound=breakdown(b), trip_refs=[outbound_ref, inbound_ref],
+                      missing_fields=sorted(set(out["missing_fields"] + back["missing_fields"])))
+        if state == "USABLE":
+            result.update(outbound_ref=a["route_ref"], inbound_ref=b["route_ref"],
+                          fare_fen=a["fare_fen"] + b["fare_fen"])
+        return result
 
     def handle(self, call: ToolCall) -> ToolResponse:
         call.check_task(self.task)

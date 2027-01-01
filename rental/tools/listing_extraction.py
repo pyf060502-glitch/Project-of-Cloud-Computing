@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from unicodedata import normalize
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -79,7 +80,7 @@ class LangExtractListings:
         self.model, self.approve = model, approve
 
     def extract(self, text: str) -> list[Span]:
-        if self.approve(text) is not True or _PRIVATE.search(text) or _ATTACK.search(text):
+        if _unsafe(text) or self.approve(text) is not True:
             raise PermissionError
         import langextract as lx
 
@@ -116,11 +117,17 @@ def _money(raw: str) -> int:
     return normalize_value(raw + "元")[0]
 
 
+def _unsafe(text: str) -> bool:
+    # 仅检查副本，原文和证据偏移保持不变。
+    compact = "".join(normalize("NFKC", text).split())
+    return bool(_PRIVATE.search(compact) or _ATTACK.search(compact))
+
+
 def parse_listing(text: str, *, extractor: ListingExtractor | None = None) -> Draft:
     if not isinstance(text, str) or not text.strip() or len(text) > 4096 or any(
             not c.isprintable() and c not in "\r\n\t" for c in text):
         raise ValueError("请提供 1 至 4096 字符的脱敏房源文字")
-    if _PRIVATE.search(text) or _ATTACK.search(text):
+    if _unsafe(text):
         raise ValueError("疑似联系方式、敏感字段或指令，请清理后导入")
     facts, issues, suggestions = [], set(), []
     # 仅进行等长替换，以便索引直接回查原文。
