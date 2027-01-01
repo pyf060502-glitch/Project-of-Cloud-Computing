@@ -28,8 +28,8 @@ def _known(value: Optional[str]) -> bool:
     return bool(value and value.strip() not in ("", "待核实", "未知"))
 
 
-def _score(candidate, result, limits, preferences, facilities):
-    spec = candidate.listing.spec
+def _score(listing, result, limits, preferences, facilities):
+    spec = listing.spec
     monthly, _, commute = limits
     points = {}
     maximum = 15
@@ -42,7 +42,7 @@ def _score(candidate, result, limits, preferences, facilities):
     met = []
     for name in sorted(preferences):
         if name in FEATURES:
-            ok = getattr(spec, name) and name not in candidate.listing.missing_fields
+            ok = getattr(spec, name) and name not in listing.missing_fields
         else:
             ok = facilities.get(name) == "USABLE"
         if ok:
@@ -51,9 +51,9 @@ def _score(candidate, result, limits, preferences, facilities):
         points["preferences"] = Fraction(25 * sum(preferences[k] for k in met), sum(preferences.values()))
         maximum += 25
     fields = dict(sunlight=spec.sunlight, soundproofing=spec.soundproofing,
-                  utility_type=candidate.listing.utility_type)
+                  utility_type=listing.utility_type)
     gaps = [name for name, value in fields.items()
-            if not _known(value) or name in candidate.listing.missing_fields]
+            if not _known(value) or name in listing.missing_fields]
     points["completeness"] = 5 * (3 - len(gaps))
     scaled = {k: v * Fraction(100, maximum) for k, v in points.items()}
     total = sum(scaled.values())
@@ -61,6 +61,13 @@ def _score(candidate, result, limits, preferences, facilities):
                   score_version=SCORE_VERSION, matched_preferences=met,
                   unmet_preferences=sorted(set(preferences) - set(met)), inspection_fields=gaps)
     return total
+
+
+def score_ceiling(listing, limits: tuple, preferences: dict, monthly_floor: int) -> float:
+    """非负通勤和加费下的保守分数上界。展示分相同时仍须精算。"""
+    optimistic = dict(monthly_fen=monthly_floor, commute_min=0)
+    possible = dict.fromkeys(preferences, "USABLE")
+    return _display(_score(listing, optimistic, limits, preferences, possible))
 
 
 def _matches_routine(trip, routine):
@@ -166,21 +173,9 @@ def _consistent_bill(bill, row, fee_ids, days):
     return "transit" in bill["items_fen"]
 
 
-def _evaluate(candidate, constraints, required):
-    row = candidate.listing
-    rejected, pending, refs = [], [], []
-    for field, label in (("spec_eval", "规格"), ("cost_eval", "生活费用"), ("risk_eval", "租约")):
-        claim = getattr(candidate, field)
-        if claim:
-            refs.extend(claim.evidence_refs)
-        if claim is None:
-            pending.append(label + "未核验")
-        elif claim.state == "PENDING":
-            pending.append(claim.reason or label + "待核实")
-        elif claim.state == "REJECTED":
-            rejected.append(claim.reason or label + "未通过")
-    if candidate.canonical_id and candidate.canonical_id != row.listing_id:
-        rejected.append("重复挂牌，主记录为 " + candidate.canonical_id)
+def specification_checks(row, constraints, required):
+    """预筛和最终复核共用。缺项不等同于违反硬条件。"""
+    rejected, pending = [], []
     if row.state == "UNAVAILABLE":
         rejected.append("房源已下架")
     elif row.state != "AVAILABLE" or "availability" in row.missing_fields:
@@ -199,6 +194,28 @@ def _evaluate(candidate, constraints, required):
             pending.append("可入住日未知")
         elif row.available_from > date.fromisoformat(home["move_in"]):
             rejected.append(f"最早入住日 {row.available_from} 晚于要求 {home['move_in']}")
+    return rejected, pending
+
+
+def _evaluate(candidate, constraints, required):
+    row = candidate.listing
+    rejected, pending, refs = [], [], []
+    for field, label in (("spec_eval", "规格"), ("cost_eval", "生活费用"), ("risk_eval", "租约")):
+        claim = getattr(candidate, field)
+        if claim:
+            refs.extend(claim.evidence_refs)
+        if claim is None:
+            pending.append(label + "未核验")
+        elif claim.state == "PENDING":
+            pending.append(claim.reason or label + "待核实")
+        elif claim.state == "REJECTED":
+            rejected.append(claim.reason or label + "未通过")
+    if candidate.canonical_id and candidate.canonical_id != row.listing_id:
+        rejected.append("重复挂牌，主记录为 " + candidate.canonical_id)
+    spec_reasons, spec_gaps = specification_checks(row, constraints, required)
+    rejected.extend(spec_reasons)
+    pending.extend(spec_gaps)
+    home = constraints.home or {}
     if "lease_months" in home and candidate.lease_months != home["lease_months"]:
         if candidate.lease_months is None:
             pending.append("租期未核实")
@@ -300,7 +317,7 @@ def rank_candidates(candidates: Iterable[RankingCandidate], constraints: Constra
         elif result["pending_reasons"]:
             pending.append(result)
         else:
-            score = _score(candidate, result, limits, prefs, facilities)
+            score = _score(candidate.listing, result, limits, prefs, facilities)
             accepted.append((-score, result["monthly_fen"], result["commute_min"], key, result))
     items = [part[-1] for part in sorted(accepted)]
     for position, item in enumerate(items, 1):
